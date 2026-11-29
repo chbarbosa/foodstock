@@ -1,0 +1,54 @@
+# FoodStock — Agent Instructions
+
+FoodStock is a multi-tenant SaaS for restaurant inventory management and an AI-first engineering demonstration with human technical leadership.
+
+## Decision authority and scope
+
+- The human technical lead owns architectural decisions and approves changes to shared contracts, frameworks, dependencies and architectural patterns. Follow accepted ADRs, report conflicts before implementation and preserve approved business requirements.
+- Read applicable instructions, ADRs and available contracts before implementation. Confirm scope and acceptance criteria, identify dependencies and affected files, and report missing context instead of inventing decisions.
+- Stay within assigned files and module ownership. Preserve others' changes and avoid unrelated refactoring. The designated integration owner coordinates shared contracts and database migrations. Define contracts before parallel implementation and use isolated branches or worktrees for parallel tasks.
+
+## Stack and architecture
+
+- Use NestJS and TypeScript, Flutter and Dart, PostgreSQL and Prisma, and OpenAPI. Use Jest and Supertest for backend tests and Flutter Test and `integration_test` for frontend tests.
+- Use Docker Compose for local infrastructure. Target Google Cloud Platform and Cloud Run for the backend, GitHub Actions for CI/CD and Codex for agent work.
+- Obtain technical lead approval before installing technologies outside the approved stack. Stack approval does not authorize dependency installation during documentation-only tasks.
+- Use a modular monolith with Identity, Restaurant, Inventory and Notification. Use approved public interfaces and domain events across boundaries. Never access another module's internal repositories. Microservices require a new approved ADR.
+
+## Security
+
+- Use a shared PostgreSQL database and schema with application authorization and RLS. Identity authenticates with JWT and checks current restaurant permissions against PostgreSQL on every protected request, including replays. The initial MVP uses no permission cache.
+- Authorize any client-supplied restaurant identifier before setting tenant context. Set context in the transaction that runs tenant-owned queries and deny access when context is missing or invalid. Verify isolation on reused connections after commit and rollback.
+- Separate runtime, migration and administrative database roles. Runtime must never own tenant tables, bypass RLS or assume privileged roles. Use tenant-aware foreign keys, reject unauthorized tenant ownership changes and avoid disclosing unauthorized resources through database errors.
+- Keep agents in isolated development environments with synthetic data and enforced filesystem, network and critical-command limits. Keep an audit trail of tasks, commands, changes, approvals and validation. Never hardcode credentials or expose secrets, customer data or sensitive information in logs or audit records. Agents must never receive production credentials or administrative cloud access.
+
+## Inventory and delivery
+
+- Use exact decimal quantities, positive movements, nonnegative stock and atomic conditional withdrawals. Follow ADR-009 for precision, serialization, validation, approved units and the normal-to-low transition.
+- In one PostgreSQL transaction, claim the movement idempotency key, perform the inventory update, write movement history, persist the low-stock outbox event and store the successful result, as applicable. Rollback must leave no partial effects.
+- Require a Transactional Outbox for MVP low-stock events and idempotent consumers. Notification must record the notification and processed event identity atomically.
+
+## Validation and reporting
+
+- Add automated tests for every new business rule. Required coverage includes unit, integration, REST API, Flutter unit and widget, cross-tenant security, concurrent withdrawals, rollback, idempotency, domain events and notifications. Follow the test cases in the ADRs.
+- Run database security and concurrency tests against real PostgreSQL. Use production-equivalent runtime privileges for security tests and independent connections for concurrency tests. Never weaken security controls or security tests to make an implementation pass. Disabling, skipping or weakening failing tests and changing security policies or mandatory security tests require explicit human approval.
+- Human approval requires satisfied acceptance criteria, successful relevant builds, tests and static analysis, respected module boundaries, satisfied security requirements and updated documentation where needed. Mandatory CI/CD checks must block merges and deployments that violate these requirements.
+- Report the implementation summary, files changed, checks run and results, architectural and security concerns, assumptions and limitations, and remaining work. Claim success only for checks that ran successfully.
+
+## Operational restrictions
+
+Without explicit human approval, do not commit, push, merge, deploy, provision cloud resources, access production environments, execute destructive database operations, or modify security policies or mandatory CI/CD quality gates. Stop and request guidance when the task requires exceeding these boundaries.
+
+## Architecture references
+
+- [ADR-001 — Modular Monolith](docs/adr/001-architecture.md)
+- [ADR-002 — Inter-Module Communication](docs/adr/002-inter-module-communication.md)
+- [ADR-003 — Multi-Tenancy and Row-Level Security](docs/adr/003-multi-tenancy.md)
+- [ADR-004 — Inventory Consistency](docs/adr/004-inventory-consistency.md)
+- [ADR-005 — Module Ownership and Authorization](docs/adr/005-module-ownership-and-authorization.md)
+- [ADR-006 — Database Security and Agent Isolation](docs/adr/006-database-security-and-agent-isolation.md)
+- [ADR-007 — Request Idempotency](docs/adr/007-request-idempotency.md)
+- [ADR-008 — Transactional Outbox](docs/adr/008-transactional-outbox.md)
+- [ADR-009 — Inventory Business Rules and Decimal Precision](docs/adr/009-inventory-business-rules.md)
+
+See the [architecture overview](docs/architecture.md), the [agentic workflow](docs/agentic-workflow.md) and [API and event contracts](docs/api/) when available.

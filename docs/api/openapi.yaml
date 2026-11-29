@@ -1,0 +1,857 @@
+openapi: 3.1.0
+info:
+  title: FoodStock MVP API
+  version: 0.1.0
+  description: >-
+    The human technical lead approved the 11 REST operations, eight permission codes, API fields, response
+    shapes and error mappings for the MVP demonstration, subject to final verification.
+    See authorization-contract.md and acceptance-criteria.md.
+    The accepted ADRs govern authorization, precision, inventory consistency, idempotency and durable
+    event delivery.
+
+
+    Protected restaurant routes use the JWT subject and the restaurantId path parameter. Identity checks
+    PostgreSQL for current permissions before the application establishes tenant context or replays a
+    result. The context is set in the transaction that executes tenant queries. For an authenticated request
+    with a valid restaurant ID, a denied restaurant permission or membership returns the same 404 used
+    for missing resources, before operation-specific validation and business errors. Within an authorized
+    restaurant, an absent or out-of-scope child also returns that 404. Keep authorization, stock, idempotency
+    and database details out of that response.
+
+
+    The demonstration uses predefined synthetic users, restaurants and memberships with different grants.
+    Sign-in uses email and password. Membership discovery is self-only. Restaurant updates change only
+    the name. Ingredient creation starts at zero stock without a low-stock event. Public signup, credential
+    recovery, restaurant provisioning, invitations, role assignment and membership management are outside
+    the demonstration. Commercial requirements for those workflows are separate. List results are unpaginated
+    arrays.
+security:
+  - bearerAuth: []
+paths:
+  /auth/token:
+    post:
+      operationId: createAccessToken
+      tags:
+        - Identity
+      summary: Authenticate an existing user
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Credentials'
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessToken'
+        '400':
+          $ref: '#/components/responses/SignInBadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      description: Validate the email and password supplied in the JSON body and issue a signed JWT for
+        use on protected routes. Invalid credentials return HTTP 400 INVALID_CREDENTIALS with identical
+        outward failure behavior for known and unknown accounts. Malformed or invalid request payloads
+        return HTTP 400 VALIDATION_ERROR.
+  /me/restaurant-memberships:
+    get:
+      operationId: listMyRestaurantMemberships
+      tags:
+        - Identity
+      summary: List my current restaurant memberships
+      description: Identity queries current active memberships for the authenticated JWT subject only.
+        Each item identifies the restaurant for that membership and lists its current permissions. Revoked
+        memberships are excluded. An active membership with zero grants appears with an empty permissions
+        array. An empty list is a successful result. Discovery conveys no tenant context or permission
+        to access restaurant resources. Flutter may use discovery for navigation. Every protected request
+        still requires current server-side authorization and denies access by default.
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RestaurantMemberships'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /restaurants/{restaurantId}:
+    parameters:
+      - $ref: '#/components/parameters/RestaurantId'
+    get:
+      operationId: getRestaurant
+      tags:
+        - Restaurant
+      summary: Get a restaurant
+      x-required-permission: restaurant:read
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Restaurant'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/ResourceNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+    patch:
+      operationId: updateRestaurant
+      tags:
+        - Restaurant
+      summary: Update a restaurant name
+      x-required-permission: restaurant:update
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateRestaurant'
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Restaurant'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/ResourceNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /restaurants/{restaurantId}/ingredients:
+    parameters:
+      - $ref: '#/components/parameters/RestaurantId'
+    get:
+      operationId: listIngredients
+      tags:
+        - Inventory
+      summary: List ingredients
+      x-required-permission: inventory:ingredients:read
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ingredients'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/ResourceNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+    post:
+      operationId: createIngredient
+      tags:
+        - Inventory
+      summary: Create an ingredient
+      x-required-permission: inventory:ingredients:create
+      description: Creates the ingredient with quantity 0.000. Creation establishes its initial stock
+        state, without generating an InventoryLowStockEvent. Initial stock is recorded through a receipt.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateIngredient'
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ingredient'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/ResourceNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /restaurants/{restaurantId}/ingredients/{ingredientId}:
+    parameters:
+      - $ref: '#/components/parameters/RestaurantId'
+      - $ref: '#/components/parameters/IngredientId'
+    get:
+      operationId: getIngredient
+      tags:
+        - Inventory
+      summary: Get an ingredient and its stock
+      x-required-permission: inventory:ingredients:read
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ingredient'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/ResourceNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /restaurants/{restaurantId}/ingredients/{ingredientId}/movements:
+    parameters:
+      - $ref: '#/components/parameters/RestaurantId'
+      - $ref: '#/components/parameters/IngredientId'
+    get:
+      operationId: listInventoryMovements
+      tags:
+        - Inventory
+      summary: Get ingredient movement history
+      x-required-permission: inventory:movements:read
+      description: Returns committed movements in descending order by recordedAt, with descending movement
+        ID as the tie breaker.
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InventoryMovements'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/ResourceNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+    post:
+      operationId: createInventoryMovement
+      tags:
+        - Inventory
+      summary: Record a receipt or withdrawal
+      x-required-permission: inventory:movements:create
+      description: >-
+        Authorize the current user for this restaurant on every request, including replays. In the tenant
+        transaction, require a visible target ingredient before returning a stored result or revealing
+        a key or stock conflict.
+
+
+        Inventory scopes Idempotency-Key by restaurant, authenticated user and key. Compare canonical
+        operation payloads using the path ingredient ID, movement type and exact decimal value of quantity
+        after validation. JSON field order, whitespace and equivalent decimals such as "0.3" and "0.300"
+        compare equal.
+
+
+        A contender using the same scoped key waits for the claim transaction to resolve, subject to the
+        server-side waiting deadline. When the original commits, a matching request returns the original
+        HTTP 201 and stored JSON body, including movement ID, recorded time and the historical quantityAfter.
+        A conflicting payload returns HTTP 409 IDEMPOTENCY_KEY_CONFLICT. If the original rolls back, the
+        contender can claim the key and execute safely. A failed transaction leaves no committed claim.
+        Retain records throughout the MVP without automatic expiration.
+
+
+        If the waiting deadline expires, return retryable HTTP 503 IDEMPOTENCY_WAIT_TIMEOUT. Include Retry-After
+        when an appropriate retry interval can be provided. Flutter persists the pending key and associated
+        payload across application restarts and reuses them for the same logical operation after this
+        response or an interrupted connection.
+
+
+        A new successful operation atomically claims the key, updates stock, inserts history, persists
+        any low-stock outbox event and stores the result in one PostgreSQL transaction. A withdrawal with
+        insufficient stock returns INSUFFICIENT_STOCK. The client informs the user and refreshes current
+        inventory. A receipt that would exceed the storage range returns STOCK_CAPACITY_EXCEEDED.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateInventoryMovement'
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MovementResult'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/ResourceNotFound'
+        '409':
+          $ref: '#/components/responses/MovementConflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/MovementServiceUnavailable'
+  /restaurants/{restaurantId}/ingredients/{ingredientId}/minimum-stock:
+    parameters:
+      - $ref: '#/components/parameters/RestaurantId'
+      - $ref: '#/components/parameters/IngredientId'
+    patch:
+      operationId: updateMinimumStock
+      tags:
+        - Inventory
+      summary: Update an ingredient's minimum stock threshold
+      x-required-permission: inventory:thresholds:update
+      description: Changes minimumStock and leaves quantity unchanged. Compare the states before and after
+        the update against the corresponding thresholds. Persist an outbox event in the same transaction
+        only when the change causes entry into low stock.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateMinimumStock'
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ingredient'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/ResourceNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /restaurants/{restaurantId}/notifications:
+    parameters:
+      - $ref: '#/components/parameters/RestaurantId'
+    get:
+      operationId: listNotifications
+      tags:
+        - Notification
+      summary: List committed low-stock notifications
+      x-required-permission: notifications:read
+      description: Returns the restaurant's persisted notifications in descending order by occurredAt,
+        with descending notification ID as the tie breaker. Notification delivery is asynchronous.
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notifications'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/ResourceNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    RestaurantId:
+      name: restaurantId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Identifier'
+    IngredientId:
+      name: ingredientId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Identifier'
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Supply one client-generated lowercase UUID per new movement. Flutter persists the pending
+        key and associated payload across application restarts. Reuse the same key and payload for retries
+        of the same logical operation, including after a retryable 503 or an interrupted connection. Reject
+        missing, malformed or repeated header values.
+      schema:
+        $ref: '#/components/schemas/Identifier'
+  responses:
+    InvalidRequest:
+      description: Malformed request or invalid path, header or body value.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - properties:
+                  code:
+                    const: VALIDATION_ERROR
+          example:
+            code: VALIDATION_ERROR
+            message: The request is invalid.
+    Unauthenticated:
+      description: The bearer JWT is missing, expired or otherwise invalid.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - properties:
+                  code:
+                    const: UNAUTHENTICATED
+          example:
+            code: UNAUTHENTICATED
+            message: Authentication required.
+      headers:
+        WWW-Authenticate:
+          required: true
+          schema:
+            type: string
+            const: Bearer
+    SignInBadRequest:
+      description: Malformed or invalid request payload, or invalid credentials. Use identical outward
+        failure behavior for a known account with an incorrect password and an unknown account.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - oneOf:
+                  - properties:
+                      code:
+                        const: VALIDATION_ERROR
+                  - properties:
+                      code:
+                        const: INVALID_CREDENTIALS
+                      message:
+                        const: Invalid credentials.
+          examples:
+            VALIDATION_ERROR:
+              value:
+                code: VALIDATION_ERROR
+                message: The request is invalid.
+            INVALID_CREDENTIALS:
+              value:
+                code: INVALID_CREDENTIALS
+                message: Invalid credentials.
+    ResourceNotFound:
+      description: The restaurant or child resource is missing or inaccessible. Use the same status, code
+        and message for denied and missing resources.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - properties:
+                  code:
+                    const: RESOURCE_NOT_FOUND
+                  message:
+                    const: Resource not found.
+          example:
+            code: RESOURCE_NOT_FOUND
+            message: Resource not found.
+    InternalError:
+      description: Unexpected server failure. Exclude internal details.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - properties:
+                  code:
+                    const: INTERNAL_ERROR
+          example:
+            code: INTERNAL_ERROR
+            message: The request could not be completed.
+    ServiceUnavailable:
+      description: A required dependency is unavailable, including when Identity cannot complete the current
+        permission check.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - properties:
+                  code:
+                    const: SERVICE_UNAVAILABLE
+          example:
+            code: SERVICE_UNAVAILABLE
+            message: Service temporarily unavailable.
+    MovementConflict:
+      description: Movement business conflict. Different payload reuse, insufficient stock, and receipt
+        overflow are distinguishable by code.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - properties:
+                  code:
+                    type: string
+                    enum:
+                      - INSUFFICIENT_STOCK
+                      - IDEMPOTENCY_KEY_CONFLICT
+                      - STOCK_CAPACITY_EXCEEDED
+          examples:
+            INSUFFICIENT_STOCK:
+              value:
+                code: INSUFFICIENT_STOCK
+                message: Stock is insufficient for this withdrawal.
+            IDEMPOTENCY_KEY_CONFLICT:
+              value:
+                code: IDEMPOTENCY_KEY_CONFLICT
+                message: The key was already used for a different operation.
+            STOCK_CAPACITY_EXCEEDED:
+              value:
+                code: STOCK_CAPACITY_EXCEEDED
+                message: The receipt would exceed the supported stock range.
+    MovementServiceUnavailable:
+      description: A required dependency is unavailable, or a concurrent request exceeded the server-side
+        idempotency waiting deadline. IDEMPOTENCY_WAIT_TIMEOUT is retryable with the same key and payload.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - properties:
+                  code:
+                    type: string
+                    enum:
+                      - SERVICE_UNAVAILABLE
+                      - IDEMPOTENCY_WAIT_TIMEOUT
+          examples:
+            SERVICE_UNAVAILABLE:
+              value:
+                code: SERVICE_UNAVAILABLE
+                message: Service temporarily unavailable.
+            IDEMPOTENCY_WAIT_TIMEOUT:
+              value:
+                code: IDEMPOTENCY_WAIT_TIMEOUT
+                message: The operation is still pending. Retry with the same key.
+      headers:
+        Retry-After:
+          description: For IDEMPOTENCY_WAIT_TIMEOUT, include this header when an appropriate retry interval
+            can be provided. The value is a delay in seconds or an HTTP date.
+          schema:
+            type: string
+  schemas:
+    Identifier:
+      type: string
+      format: uuid
+      pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![\s\S])
+      description: Canonical lowercase UUID.
+    Timestamp:
+      type: string
+      format: date-time
+      pattern: Z(?![\s\S])
+      description: RFC 3339 timestamp in UTC.
+    DisplayName:
+      type: string
+      minLength: 1
+      maxLength: 120
+      pattern: \S
+    DecimalInput:
+      type: string
+      pattern: ^(0|[1-9][0-9]{0,11})(\.[0-9]{1,3})?(?![\s\S])
+      description: Nonnegative base-10 decimal string in the NUMERIC(15,3) range. Plain notation with
+        up to three fractional digits. Reject over-scale values without rounding.
+      examples:
+        - '0'
+        - '0.001'
+        - '12.50'
+        - '999999999999.999'
+    PositiveMovementQuantity:
+      allOf:
+        - $ref: '#/components/schemas/DecimalInput'
+        - not:
+            enum:
+              - '0'
+              - '0.0'
+              - '0.00'
+              - '0.000'
+      description: Strictly positive quantity in the ingredient's unit.
+    DecimalOutput:
+      type: string
+      pattern: ^(0|[1-9][0-9]{0,11})\.[0-9]{3}(?![\s\S])
+      description: Exact base-10 decimal string with three fractional digits.
+      examples:
+        - '0.000'
+        - '12.500'
+        - '999999999999.999'
+    InventoryUnit:
+      type: string
+      enum:
+        - UNIT
+        - KG
+        - G
+        - L
+        - ML
+    MovementType:
+      type: string
+      enum:
+        - RECEIPT
+        - WITHDRAWAL
+    RestaurantPermission:
+      type: string
+      enum:
+        - restaurant:read
+        - restaurant:update
+        - inventory:ingredients:read
+        - inventory:ingredients:create
+        - inventory:movements:create
+        - inventory:movements:read
+        - inventory:thresholds:update
+        - notifications:read
+    Credentials:
+      type: object
+      additionalProperties: false
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          format: email
+          minLength: 1
+          writeOnly: true
+        password:
+          type: string
+          minLength: 1
+          format: password
+          writeOnly: true
+    AccessToken:
+      type: object
+      additionalProperties: false
+      required:
+        - accessToken
+        - tokenType
+        - expiresIn
+      properties:
+        accessToken:
+          type: string
+          minLength: 1
+          description: 'Signed JWT for Authorization: Bearer <token>.'
+        tokenType:
+          type: string
+          const: Bearer
+        expiresIn:
+          type: integer
+          minimum: 1
+          description: Seconds until token expiry at issuance.
+    RestaurantMembership:
+      type: object
+      additionalProperties: false
+      required:
+        - restaurantId
+        - permissions
+      properties:
+        restaurantId:
+          $ref: '#/components/schemas/Identifier'
+        permissions:
+          type: array
+          items:
+            $ref: '#/components/schemas/RestaurantPermission'
+          uniqueItems: true
+          description: Current effective permissions. An active membership can have an empty list.
+      description: An active membership for the authenticated subject. Resource access depends on a current
+        server-side check for the required permission.
+    RestaurantMemberships:
+      type: array
+      items:
+        $ref: '#/components/schemas/RestaurantMembership'
+    Restaurant:
+      type: object
+      additionalProperties: false
+      required:
+        - restaurantId
+        - name
+      properties:
+        restaurantId:
+          $ref: '#/components/schemas/Identifier'
+        name:
+          $ref: '#/components/schemas/DisplayName'
+    UpdateRestaurant:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+      properties:
+        name:
+          $ref: '#/components/schemas/DisplayName'
+    CreateIngredient:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - unit
+        - minimumStock
+      properties:
+        name:
+          $ref: '#/components/schemas/DisplayName'
+        unit:
+          $ref: '#/components/schemas/InventoryUnit'
+        minimumStock:
+          $ref: '#/components/schemas/DecimalInput'
+    Ingredient:
+      type: object
+      additionalProperties: false
+      required:
+        - ingredientId
+        - restaurantId
+        - name
+        - unit
+        - quantity
+        - minimumStock
+      properties:
+        ingredientId:
+          $ref: '#/components/schemas/Identifier'
+        restaurantId:
+          $ref: '#/components/schemas/Identifier'
+        name:
+          $ref: '#/components/schemas/DisplayName'
+        unit:
+          $ref: '#/components/schemas/InventoryUnit'
+        quantity:
+          $ref: '#/components/schemas/DecimalOutput'
+        minimumStock:
+          $ref: '#/components/schemas/DecimalOutput'
+    Ingredients:
+      type: array
+      items:
+        $ref: '#/components/schemas/Ingredient'
+    CreateInventoryMovement:
+      type: object
+      additionalProperties: false
+      required:
+        - type
+        - quantity
+      properties:
+        type:
+          $ref: '#/components/schemas/MovementType'
+        quantity:
+          $ref: '#/components/schemas/PositiveMovementQuantity'
+    InventoryMovement:
+      type: object
+      additionalProperties: false
+      required:
+        - movementId
+        - restaurantId
+        - ingredientId
+        - type
+        - quantity
+        - unit
+        - recordedAt
+      properties:
+        movementId:
+          $ref: '#/components/schemas/Identifier'
+        restaurantId:
+          $ref: '#/components/schemas/Identifier'
+        ingredientId:
+          $ref: '#/components/schemas/Identifier'
+        type:
+          $ref: '#/components/schemas/MovementType'
+        quantity:
+          $ref: '#/components/schemas/DecimalOutput'
+          not:
+            const: '0.000'
+        unit:
+          $ref: '#/components/schemas/InventoryUnit'
+        recordedAt:
+          $ref: '#/components/schemas/Timestamp'
+    InventoryMovements:
+      type: array
+      items:
+        $ref: '#/components/schemas/InventoryMovement'
+    MovementResult:
+      type: object
+      additionalProperties: false
+      required:
+        - movement
+        - quantityAfter
+      properties:
+        movement:
+          $ref: '#/components/schemas/InventoryMovement'
+        quantityAfter:
+          $ref: '#/components/schemas/DecimalOutput'
+          description: Resulting stock when this movement committed.
+    UpdateMinimumStock:
+      type: object
+      additionalProperties: false
+      required:
+        - minimumStock
+      properties:
+        minimumStock:
+          $ref: '#/components/schemas/DecimalInput'
+    Notification:
+      type: object
+      additionalProperties: false
+      required:
+        - notificationId
+        - restaurantId
+        - ingredientId
+        - type
+        - occurredAt
+      properties:
+        notificationId:
+          $ref: '#/components/schemas/Identifier'
+        restaurantId:
+          $ref: '#/components/schemas/Identifier'
+        ingredientId:
+          $ref: '#/components/schemas/Identifier'
+        type:
+          type: string
+          const: INVENTORY_LOW_STOCK
+        occurredAt:
+          $ref: '#/components/schemas/Timestamp'
+          description: Occurrence time from the inventory event.
+    Notifications:
+      type: array
+      items:
+        $ref: '#/components/schemas/Notification'
+    Error:
+      type: object
+      additionalProperties: false
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+          minLength: 1
+          description: Safe human-readable message. Clients branch on code.

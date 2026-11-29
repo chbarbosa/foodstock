@@ -1,0 +1,147 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:foodstock:schema:inventory-low-stock:v1",
+  "title": "InventoryLowStockEvent",
+  "description": "Version 1 event wire contract approved by the human technical lead. Inventory emits exactly on a normal-to-low transition: previousQuantity > previousMinimumStock and currentQuantity <= currentMinimumStock, using exact decimals. A movement preserves the threshold. A threshold change preserves quantity. These relational rules are producer invariants and require semantic validation beyond JSON Schema.",
+  "$comment": "Inventory persists this event in the PostgreSQL outbox within the transaction that applies the triggering operation. Consumers can observe it only after commit. Rollback leaves no event. Committed events are recoverable and delivered at least once, so retries carry the same eventId and payload. Notification atomically records the notification and the processed eventId and treats a duplicate as already processed. Dispatch and processing preserve tenant isolation. See ADR-008 and ../acceptance-criteria.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "eventId",
+    "eventType",
+    "eventVersion",
+    "restaurantId",
+    "ingredientId",
+    "triggerType",
+    "triggeringOperationId",
+    "previousQuantity",
+    "currentQuantity",
+    "previousMinimumStock",
+    "currentMinimumStock",
+    "unit",
+    "occurredAt"
+  ],
+  "properties": {
+    "eventId": {
+      "$ref": "#/$defs/Identifier",
+      "description": "Globally unique event identifier assigned at creation and reused on every delivery attempt."
+    },
+    "eventType": {
+      "type": "string",
+      "const": "InventoryLowStockEvent"
+    },
+    "eventVersion": {
+      "type": "integer",
+      "const": 1
+    },
+    "restaurantId": {
+      "$ref": "#/$defs/Identifier",
+      "description": "Restaurant that owns the ingredient."
+    },
+    "ingredientId": {
+      "$ref": "#/$defs/Identifier",
+      "description": "Ingredient that entered low stock."
+    },
+    "triggerType": {
+      "type": "string",
+      "enum": [
+        "INVENTORY_MOVEMENT",
+        "MINIMUM_STOCK_CHANGE"
+      ]
+    },
+    "triggeringOperationId": {
+      "$ref": "#/$defs/Identifier",
+      "description": "For INVENTORY_MOVEMENT, the recorded movement ID. For MINIMUM_STOCK_CHANGE, the opaque operation ID assigned by Inventory to the threshold update. A threshold event requires no movement ID or movement record."
+    },
+    "previousQuantity": {
+      "$ref": "#/$defs/Decimal",
+      "description": "Quantity immediately before the operation."
+    },
+    "currentQuantity": {
+      "$ref": "#/$defs/Decimal",
+      "description": "Quantity immediately after the operation."
+    },
+    "previousMinimumStock": {
+      "$ref": "#/$defs/Decimal",
+      "description": "Threshold immediately before the operation."
+    },
+    "currentMinimumStock": {
+      "$ref": "#/$defs/Decimal",
+      "description": "Threshold immediately after the operation."
+    },
+    "unit": {
+      "$ref": "#/$defs/Unit",
+      "description": "Ingredient unit shared by all four decimal values."
+    },
+    "occurredAt": {
+      "$ref": "#/$defs/Timestamp",
+      "description": "Time Inventory records the transition, regardless of dispatch or notification time. Visibility still depends on commit."
+    }
+  },
+  "$defs": {
+    "Identifier": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![\\s\\S])",
+      "description": "Canonical lowercase UUID."
+    },
+    "Decimal": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,11})\\.[0-9]{3}(?![\\s\\S])",
+      "description": "Exact base-10 decimal string with three fractional digits.",
+      "examples": [
+        "0.000",
+        "12.500",
+        "999999999999.999"
+      ]
+    },
+    "Unit": {
+      "type": "string",
+      "enum": [
+        "UNIT",
+        "KG",
+        "G",
+        "L",
+        "ML"
+      ]
+    },
+    "Timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z(?![\\s\\S])",
+      "description": "RFC 3339 timestamp in UTC."
+    }
+  },
+  "examples": [
+    {
+      "eventId": "68b9235c-7854-4472-9216-20ba97eec7a1",
+      "eventType": "InventoryLowStockEvent",
+      "eventVersion": 1,
+      "restaurantId": "70a87c95-3198-4c70-ac32-76e8569e212d",
+      "ingredientId": "0d019e1a-d36d-45d8-99f5-cb1662f78c96",
+      "triggerType": "INVENTORY_MOVEMENT",
+      "triggeringOperationId": "bdcafcae-cbb0-49ec-9237-2e8c87360984",
+      "previousQuantity": "5.001",
+      "currentQuantity": "5.000",
+      "previousMinimumStock": "5.000",
+      "currentMinimumStock": "5.000",
+      "unit": "KG",
+      "occurredAt": "2026-11-29T15:00:00Z"
+    },
+    {
+      "eventId": "6a6249f2-edec-4c81-a530-68cbf8c1a34c",
+      "eventType": "InventoryLowStockEvent",
+      "eventVersion": 1,
+      "restaurantId": "70a87c95-3198-4c70-ac32-76e8569e212d",
+      "ingredientId": "0d019e1a-d36d-45d8-99f5-cb1662f78c96",
+      "triggerType": "MINIMUM_STOCK_CHANGE",
+      "triggeringOperationId": "215b80cf-007e-4848-8d26-2d809e88bc68",
+      "previousQuantity": "5.001",
+      "currentQuantity": "5.001",
+      "previousMinimumStock": "5.000",
+      "currentMinimumStock": "5.001",
+      "unit": "KG",
+      "occurredAt": "2026-11-29T15:05:00Z"
+    }
+  ]
+}
