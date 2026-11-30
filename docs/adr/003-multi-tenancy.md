@@ -10,8 +10,8 @@ FoodStock stores data for multiple restaurants. Requests must be confined to the
 
 - Use a shared PostgreSQL database and shared schema. Every tenant-owned record must contain a restaurant identifier.
 - Enforce tenant isolation with application-level authorization and PostgreSQL Row-Level Security (RLS).
-- Derive tenant context from authenticated and authorized user information. Validate current restaurant membership and permissions before accepting a client-provided restaurant identifier. See [ADR-005](005-module-ownership-and-authorization.md).
-- Set tenant context inside the same transaction that runs tenant-owned queries. Deny access when tenant context is missing or invalid. A reused connection must carry no prior tenant context after commit or rollback.
+- Before querying memberships, set transaction-scoped `app.user_id` from the verified JWT subject. Membership RLS permits reads only of that user's own memberships and denies access when `app.user_id` is missing or invalid. Membership lookup requires no restaurant context.
+- For requests, set transaction-scoped `app.restaurant_id` only after checking current membership and the required permission for the requested restaurant. Set it inside the transaction that runs tenant-owned queries. Deny access when restaurant context is missing or invalid. Neither context may carry over on a reused connection after commit or rollback. See [ADR-005](005-module-ownership-and-authorization.md) and [ADR-008](008-transactional-outbox.md) for the separate event processing path.
 - Use tenant-aware foreign keys to prevent cross-tenant relationships and reject unauthorized tenant ownership changes.
 - Separate runtime, migration and administrative roles. The runtime role must never own tenant tables, bypass RLS or assume a privileged role.
 - Handle database errors without disclosing sensitive information about unauthorized resources. See [ADR-006](006-database-security-and-agent-isolation.md).
@@ -37,4 +37,5 @@ A shared schema lets tenants use the same database structure. Application author
 - Missing or invalid tenant context and queries that omit tenant filters.
 - Cross-tenant foreign key rejection and unauthorized tenant ownership change rejection.
 - Non-disclosing database errors when access to a resource is unauthorized.
-- Tenant isolation on the same reused connection following both commit and rollback.
+- Self-only membership reads before restaurant context is set, including queries without a user filter and with missing or invalid user context.
+- Isolation of both contexts on the same reused connection following commit and rollback.

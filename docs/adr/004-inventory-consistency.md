@@ -11,6 +11,7 @@ Requests may withdraw stock from the same inventory record concurrently, includi
 - Require strictly positive movement quantities. Use exact decimal arithmetic and storage as specified in [ADR-009](009-inventory-business-rules.md).
 - Use an atomic conditional database update so a withdrawal succeeds only when available stock covers the requested quantity. Enforce nonnegative inventory with database constraints.
 - In one PostgreSQL transaction, claim the request idempotency key, perform the atomic conditional inventory update, record the inventory movement, persist the low-stock outbox event, and persist the successful operation result, as applicable. See [ADR-007](007-request-idempotency.md) and [ADR-008](008-transactional-outbox.md).
+- Record the verified JWT subject's user ID as `performedBy` on each movement. Include it in movement history and the stored successful result.
 - A rollback must leave no partial business effects. A failed movement must leave inventory unchanged and create no movement history, low-stock outbox event or successful result.
 - Return a business conflict when an authorized withdrawal cannot be fulfilled because stock is insufficient. The frontend must inform the user and refresh current inventory after that conflict.
 - Persist a low-stock event on entry into the low-stock state, including when a threshold change causes that transition. See [ADR-009](009-inventory-business-rules.md).
@@ -38,3 +39,4 @@ PostgreSQL evaluates and applies the conditional withdrawal where concurrent req
 - Rollback of the applicable transaction effects and prevention of cross-tenant access.
 - Low-stock event generation and duplicate delivery handling. See [ADR-008](008-transactional-outbox.md) and [ADR-009](009-inventory-business-rules.md).
 - Request replay and concurrent use of the same key. See [ADR-007](007-request-idempotency.md).
+- Movement attribution from the verified JWT identity, including history and replay. Reject client-supplied `performedBy`.

@@ -18,27 +18,28 @@ The human technical lead approved this public interface and permission vocabular
 | `denied` | Returns no context. Missing or revoked membership, absent grants, unknown restaurants, and unknown permissions deny by default. |
 | `unavailable` | Returns no context. The authoritative permission check could not complete because a required dependency was unavailable. |
 
-Identity evaluates current membership and the required grant together. A check after revocation is committed returns `denied` even if the JWT remains valid. The grant is specific to the checked restaurant, user and operation. Callers must obtain a fresh result for each protected request and must never reuse the context across users or requests. JWT claims establish identity and cannot substitute for current restaurant grants.
+Before querying memberships, Identity sets transaction-scoped `app.user_id` from the verified JWT subject. Membership RLS permits reads only of that user's own memberships and denies access if the context is missing or invalid. Identity evaluates current active membership and the required grant from its assigned role together. Membership revocation or a role change takes effect on the next check after commit, even with a still-valid JWT. The grant is specific to the checked restaurant, user and operation. Callers must obtain a fresh result for each protected request and must never reuse the context across users or requests. JWT claims establish identity and cannot substitute for current restaurant grants.
 
-On `allowed`, the caller establishes the authorized restaurant context inside the transaction running tenant-owned queries and uses it for the entire transaction. Tenant-owned queries require valid transaction context. The API uses the same generic HTTP 404 `RESOURCE_NOT_FOUND` for `denied` and missing or inaccessible resources. A missing, expired or otherwise invalid bearer JWT produces HTTP 401 `UNAUTHENTICATED` with `WWW-Authenticate: Bearer`. A known authorization dependency outage produces HTTP 503 `SERVICE_UNAVAILABLE`. Unexpected failures terminate the request with a generic HTTP 500 `INTERNAL_ERROR`. Failure paths must stop before tenant queries or movement replay and exclude internal exception, membership, permission and database details from responses. [Authentication acceptance criteria](acceptance-criteria.md#authentication)
+On `allowed`, the caller sets transaction-scoped `app.restaurant_id` inside the transaction running tenant-owned queries. Tenant-owned queries require valid restaurant context. Neither database context carries over after commit or rollback. The API uses the same generic HTTP 404 `RESOURCE_NOT_FOUND` for `denied` and missing or inaccessible resources. A missing, expired or otherwise invalid bearer JWT produces HTTP 401 `UNAUTHENTICATED` with `WWW-Authenticate: Bearer`. A known authorization dependency outage produces HTTP 503 `SERVICE_UNAVAILABLE`. Unexpected failures terminate the request with a generic HTTP 500 `INTERNAL_ERROR`. Failure paths must stop before tenant queries or movement replay and exclude internal exception, membership, permission and database details from responses. [Authentication acceptance criteria](acceptance-criteria.md#authentication)
 
-`GET /me/restaurant-memberships` uses the JWT subject alone. Identity reads the subject's current active memberships and effective MVP grants from PostgreSQL, excludes revoked memberships, and returns each restaurant ID and its current permissions. An active membership with zero grants appears with `permissions: []` and grants no restaurant resource access. Discovery carries no validated tenant context. Flutter may use the result for navigation. Every protected request still requires a fresh server-side authorization check and denies access by default. Restaurant details require `restaurant:read`.
+`GET /me/restaurant-memberships` uses the JWT subject alone. Identity reads the subject's current active memberships under self-only RLS, excludes revoked memberships, and returns each restaurant ID and its assigned role's effective permissions. Discovery carries no validated tenant context. Flutter may use the result for navigation. Every protected request still requires a fresh server-side authorization check and denies access by default. Restaurant details require `restaurant:read`.
 
 ## Approved MVP permissions
 
-| Permission | Operation |
-| --- | --- |
-| `restaurant:read` | Read restaurant details. |
-| `restaurant:update` | Update the restaurant name. |
-| `inventory:ingredients:read` | List ingredients and read ingredient details and stock. |
-| `inventory:ingredients:create` | Create an ingredient. |
-| `inventory:movements:create` | Record a receipt or withdrawal and replay an authorized successful movement. |
-| `inventory:movements:read` | List movement history for an ingredient. |
-| `inventory:thresholds:update` | Update an ingredient's minimum stock threshold. |
-| `notifications:read` | List persisted low-stock notifications. |
+| Permission | Operation | MANAGER | EMPLOYEE |
+| --- | --- | --- | --- |
+| `restaurant:read` | Read restaurant details. | Yes | Yes |
+| `restaurant:update` | Update the restaurant name. | Yes | |
+| `inventory:ingredients:read` | List ingredients and read ingredient details and stock. | Yes | Yes |
+| `inventory:ingredients:create` | Create an ingredient. | Yes | |
+| `inventory:ingredients:update` | Update the ingredient name. | Yes | |
+| `inventory:movements:create` | Record a receipt or withdrawal and replay an authorized successful movement. | Yes | Yes |
+| `inventory:movements:read` | List movement history for an ingredient. | Yes | Yes |
+| `inventory:thresholds:update` | Update an ingredient's minimum stock threshold. | Yes | |
+| `notifications:read` | List persisted low-stock notifications. | Yes | Yes |
 
-Permissions are explicit. A write grant does not imply a separate read grant. The response to a successful write includes the result defined by that write operation. The demonstration uses predefined synthetic users, restaurants and memberships with different grants. Commercial role names, grant assignment rules and membership management workflows require separate business decisions.
+Each restaurant membership has one predefined business role. MANAGER grants all nine permissions and EMPLOYEE grants the five shown above. The MVP has no individual permission customization. Permissions are explicit. A write grant does not imply a separate read grant. The response to a successful write includes the result defined by that write operation. The demonstration uses predefined synthetic users, restaurants and role assignments. Role assignment and membership management workflows remain outside the demonstration.
 
 ## Module boundaries
 
-Restaurant, Inventory and Notification use Identity's public interface for user authorization. Identity serves discovery from its own membership data. Cross-module calls use approved public interfaces or domain events and never use another module's internal repositories. Notification consumes the committed Inventory event through the outbox and uses its own repositories. The dispatcher and consumer require separately reviewed, least-privilege tenant-scoped access under ADR-008. This interface remains part of Identity.
+Restaurant, Inventory and Notification use Identity's public interface for user authorization. Identity serves discovery from its own membership data. Cross-module calls use approved public interfaces or domain events and never use another module's internal repositories. The dedicated `foodstock_dispatcher` database role has outbox-only access. Notification uses its own repositories under RLS in a transaction scoped to the committed event's restaurant. [ADR-008](../adr/008-transactional-outbox.md)

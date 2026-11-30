@@ -16,10 +16,11 @@ Modules access capabilities and data owned by another module only through approv
 ## Authorization
 
 - A JWT establishes the authenticated user identity. Identity exposes a public authorization interface.
-- For every protected request, Identity checks the user's current permissions for the requested restaurant against PostgreSQL. A revoked membership must be denied on the next authorization check even when the JWT is still valid.
-- Establish tenant context only after successful authorization. Apply the transaction and RLS requirements in [ADR-003](003-multi-tenancy.md).
+- Assign one predefined business role per restaurant membership. MANAGER has all nine permissions. EMPLOYEE has the five permissions listed in the [authorization contract](../api/authorization-contract.md). The MVP has no individual permission customization.
+- For every protected request, including replays, Identity checks the user's current membership and effective role permissions for the requested restaurant against PostgreSQL. Committed revocations and role changes take effect on the next authorization check even when the JWT is still valid.
+- Set transaction-scoped `app.user_id` from the verified JWT subject before membership queries. Establish transaction-scoped `app.restaurant_id` only after successful request authorization. Apply the transaction and RLS requirements in [ADR-003](003-multi-tenancy.md).
 - The initial MVP uses no permission cache. Monitor authorization latency, database load, connection pool utilization, API latency and operational costs. Introduce distributed caching only when measurements justify it and membership revocation guarantees can be preserved.
 
 ## Mandatory validation
 
-Verify that an authorized user has access and that a subsequent protected request using a still-valid JWT is denied after membership revocation.
+Verify both role mappings across restaurants. Verify that a subsequent protected request using a still-valid JWT is denied after membership revocation or a role change that removes the required permission.
