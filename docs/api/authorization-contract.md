@@ -4,23 +4,38 @@ The human technical lead approved this public interface and permission vocabular
 
 ## Identity public interface
 
-`Identity.authorizeRestaurant(request) → AuthorizationOutcome` is an in-process contract. The application request boundary or an authorized calling module supplies the inputs below.
+[`RestaurantAuthorization`](../../backend/src/shared/authorization.ts) is Identity's in-process contract. Consumers inject it with the NestJS `RESTAURANT_AUTHORIZATION` token. The application request boundary or an authorized calling module supplies the inputs below.
+
+After installing backend dependencies, run `npx prisma generate --config prisma.config.ts` from `backend/` to generate the `Prisma.TransactionClient` type before building or type-checking.
 
 | Input | Meaning |
 | --- | --- |
-| `authenticatedUserId` | Trusted user identifier from Identity's verified JWT principal. The caller must obtain it through the authentication boundary. |
-| `requestedRestaurantId` | Untrusted restaurant identifier supplied by the client, e.g. the route parameter. |
-| `requiredPermission` | One permission from the table below, selected by the server for the operation. |
+| `userId` | Trusted user identifier from Identity's verified JWT principal. The caller must obtain it through the authentication boundary. |
+| `restaurantId` | Untrusted restaurant identifier supplied by the client, e.g. the route parameter. |
+| `permission` | One permission from the table below, selected by the server for the operation. |
+| `operation` | Async callback that uses the supplied `Prisma.TransactionClient` for tenant-owned queries. |
 
-| Outcome | Meaning |
+### Transaction and RLS lifecycle
+
+1. `executeAuthorized` opens a transaction and sets transaction-local `app.user_id` from the verified JWT subject before querying memberships. Membership RLS limits reads to that user's own memberships and denies access if the user context is missing or invalid.
+2. Identity checks the current active membership and effective role grant for the requested restaurant in PostgreSQL on every call, including replays. Committed revocations and role changes take effect on the next check even if the JWT remains valid.
+3. Only after the check succeeds, Identity sets transaction-local `app.restaurant_id` and invokes `operation(tx)` in the same transaction. Tenant RLS denies access if the restaurant context is missing or invalid. The callback must await all work that uses `tx` and use it only within the callback.
+4. `executeAuthorized` resolves with the callback result only after commit. A rejected callback rolls back and its error propagates. Both context settings expire on commit or rollback, including when PostgreSQL reuses the connection.
+
+### Failure semantics
+
+Authorization failures reject `executeAuthorized` before invoking the callback, running tenant queries or returning a stored movement result. The HTTP boundary uses these mappings and excludes internal exception, membership, permission and database details from responses.
+
+| Condition | HTTP response |
 | --- | --- |
-| `allowed` | Returns a validated tenant context containing the authorized `restaurantId` bound to the authenticated user and checked permission for this request. Only Identity can issue this context. |
-| `denied` | Returns no context. Missing or revoked membership, absent grants, unknown restaurants, and unknown permissions deny by default. |
-| `unavailable` | Returns no context. The authoritative permission check could not complete because a required dependency was unavailable. |
+| Missing or revoked membership, absent grant, unknown restaurant or unknown permission | `404 RESOURCE_NOT_FOUND`, with the same generic body as a missing or inaccessible resource |
+| A known authorization dependency outage prevents the check | `503 SERVICE_UNAVAILABLE` |
+| Unexpected failure | Generic `500 INTERNAL_ERROR` |
+| Missing, expired or invalid bearer JWT, rejected by authentication before calling `executeAuthorized` | `401 UNAUTHENTICATED` with `WWW-Authenticate: Bearer` |
 
-Before querying memberships, Identity sets transaction-scoped `app.user_id` from the verified JWT subject. Membership RLS permits reads only of that user's own memberships and denies access if the context is missing or invalid. Identity evaluates current active membership and the required grant from its assigned role together. Membership revocation or a role change takes effect on the next check after commit, even with a still-valid JWT. The grant is specific to the checked restaurant, user and operation. Callers must obtain a fresh result for each protected request and must never reuse the context across users or requests. JWT claims establish identity and cannot substitute for current restaurant grants.
+### Functional tests
 
-On `allowed`, the caller sets transaction-scoped `app.restaurant_id` inside the transaction running tenant-owned queries. Tenant-owned queries require valid restaurant context. Neither database context carries over after commit or rollback. The API uses the same generic HTTP 404 `RESOURCE_NOT_FOUND` for `denied` and missing or inaccessible resources. A missing, expired or otherwise invalid bearer JWT produces HTTP 401 `UNAUTHENTICATED` with `WWW-Authenticate: Bearer`. A known authorization dependency outage produces HTTP 503 `SERVICE_UNAVAILABLE`. Unexpected failures terminate the request with a generic HTTP 500 `INTERNAL_ERROR`. Failure paths must stop before tenant queries or movement replay and exclude internal exception, membership, permission and database details from responses. [Authentication acceptance criteria](acceptance-criteria.md#authentication)
+Register [`mockRestaurantAuthorization`](../../backend/test/support/authorization.mock.ts) in a Nest testing module with a synthetic grant and a fixture transaction client. It invokes the callback only for the exact grant and otherwise rejects with the generic 404. Real PostgreSQL tests with the production authorization provider are required to verify RLS and transaction behavior.
 
 `GET /me/restaurant-memberships` uses the JWT subject alone. Identity reads the subject's current active memberships under self-only RLS, excludes revoked memberships, and returns each restaurant ID and its assigned role's effective permissions. Discovery carries no validated tenant context. Flutter may use the result for navigation. Every protected request still requires a fresh server-side authorization check and denies access by default. Restaurant details require `restaurant:read`.
 
