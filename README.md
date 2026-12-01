@@ -105,6 +105,30 @@ Invoke-FoodstockSql dispatcher-security.sql foodstock_dispatcher POSTGRES_DISPAT
 docker compose stop
 ```
 
+### Functional worktree databases
+
+Use the assigned database at `127.0.0.1:5432` with Prisma schema `public`.
+
+| Worktree | Database | Runtime login |
+| --- | --- | --- |
+| `foodstock-identity` | `foodstock_identity_test` | `foodstock_identity_runtime` |
+| `foodstock-restaurant` | `foodstock_restaurant_test` | `foodstock_restaurant_runtime` |
+| `foodstock-inventory` | `foodstock_inventory_test` | `foodstock_inventory_runtime` |
+
+Start each worktree from the integrated baseline on `main`. The operator supplies its assigned `DATABASE_URL` through the isolated worktree process environment or a private, ignored `backend/.env` within that environment. The URL has the form `postgresql://<runtime-login>:<encoded-password>@127.0.0.1:5432/<test-database>?schema=public`.
+
+On this Windows setup, the operator account can decrypt the assigned URL from `%LOCALAPPDATA%\FoodStock\agent-db\<module>.dpapi`. In a dedicated PowerShell 7 process for the assigned worktree, load only that module's secret before starting the test command.
+
+```powershell
+$agentModule = 'identity' # Use restaurant or inventory for that worktree.
+$runtimeSecretFile = Join-Path $env:LOCALAPPDATA "FoodStock/agent-db/$agentModule.dpapi"
+$env:DATABASE_URL = ConvertFrom-SecureString -SecureString (
+    ConvertTo-SecureString (Get-Content -Raw -LiteralPath $runtimeSecretFile).Trim()
+) -AsPlainText
+```
+
+Keep the encrypted handoffs, Docker access, and administrator, migration, and dispatcher credentials in the operator environment. Use separate process environments for each agent and keep runtime secrets out of shared checkout files, task messages, and logs. The integration owner applies migrations and fixtures with the corresponding operator credentials.
+
 ## Architecture
 
 The planned NestJS modular monolith contains Identity, Restaurant, Inventory and Notification. Identity will read the current membership role from PostgreSQL on every protected request, including movement replays, and derive permissions through a static TypeScript mapping. The shared PostgreSQL schema uses row-level security with tenant context set inside authorized transactions.
