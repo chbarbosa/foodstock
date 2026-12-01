@@ -69,7 +69,7 @@ flutter drive --no-pub -d web-server --driver=test_driver/integration_test.dart 
 
 ### PostgreSQL
 
-From the repository root, copy the infrastructure template once. Set four distinct local-only passwords in `infrastructure/.env` before running Compose. Random hexadecimal passwords work without URL escaping. Use synthetic data. Keep database administration, migration, and dispatcher credentials in the infrastructure environment. When application database access is added, populate `backend/.env` with only the `foodstock_runtime` URL and its URL-encoded password. Prisma CLI configuration reads `PRISMA_MIGRATION_DATABASE_URL` from the migration process environment if a future CLI command needs a connection.
+From the repository root, copy the infrastructure template once. Set four distinct local-only passwords in `infrastructure/.env` before running Compose. Random hexadecimal passwords work without URL escaping. Use synthetic data. Keep database administration, migration, and dispatcher credentials in the infrastructure environment. When application database access is added, populate `backend/.env` with only the `foodstock_runtime` URL and its URL-encoded password.
 
 ```powershell
 Copy-Item infrastructure/.env.example infrastructure/.env
@@ -77,14 +77,37 @@ Set-Location infrastructure
 docker compose config --quiet
 docker compose up -d --wait
 docker compose exec -T postgres sh /opt/foodstock/smoke.sh
+```
+
+Compose binds PostgreSQL to `127.0.0.1:5432`. PostgreSQL creates the four logins and the non-login authentication function owner when it initializes an empty volume. Editing the environment file later does not rotate existing database passwords. The smoke script authenticates over TCP as each login and checks their privilege boundaries.
+
+For an existing local volume initialized before the authentication change, run the owner bootstrap once as the administrator before applying the new migration. The migration rejects existing email addresses that collide after trimming and lowercasing.
+
+```powershell
+Get-Content -Raw postgres/20-auth-owner.sql | docker compose exec -T postgres sh -ec 'PGPASSWORD=$POSTGRES_PASSWORD exec psql -X -w -h 127.0.0.1 -U foodstock_admin -d foodstock -v ON_ERROR_STOP=1'
+```
+
+Set `PRISMA_MIGRATION_DATABASE_URL` in the migration process environment to the local `foodstock_migration` connection URL with `schema=public`. From `backend`, apply the centralized migration with `npx.cmd prisma migrate deploy`. Check the Prisma-managed schema with `npx.cmd prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code`.
+
+From `infrastructure`, load the fixtures once into a fresh, migrated synthetic database, then run the security checks as separate PostgreSQL logins. The main fixture creates disabled credentials. The optional auth fixture enables a synthetic credential for the local lookup test. The runtime and dispatcher checks roll back their test writes and can be rerun.
+
+```powershell
+function Invoke-FoodstockSql($file, $role, $passwordVariable) {
+    Get-Content -Raw "postgres/$file" | docker compose exec -T postgres sh -ec 'PGPASSWORD=$(printenv $1) exec psql -X -w -h 127.0.0.1 -U $2 -d foodstock -v ON_ERROR_STOP=1' sh $passwordVariable $role
+    if ($LASTEXITCODE -ne 0) { throw "Database check failed in $file" }
+}
+Invoke-FoodstockSql schema-security.sql foodstock_migration POSTGRES_MIGRATION_PASSWORD
+Invoke-FoodstockSql fixtures.sql foodstock_admin POSTGRES_PASSWORD
+Invoke-FoodstockSql auth-fixtures.sql foodstock_admin POSTGRES_PASSWORD
+Invoke-FoodstockSql auth-security.sql foodstock_runtime POSTGRES_RUNTIME_PASSWORD
+Invoke-FoodstockSql runtime-security.sql foodstock_runtime POSTGRES_RUNTIME_PASSWORD
+Invoke-FoodstockSql dispatcher-security.sql foodstock_dispatcher POSTGRES_DISPATCHER_PASSWORD
 docker compose stop
 ```
 
-Compose binds PostgreSQL to `127.0.0.1:5432`. PostgreSQL creates the four logins when it initializes an empty volume. Editing the environment file later does not rotate existing database passwords. The smoke script authenticates over TCP as each role and checks that the migration role can create schema objects and that the runtime and dispatcher roles lack elevated privileges.
-
 ## Architecture
 
-The planned NestJS modular monolith contains Identity, Restaurant, Inventory and Notification. Identity checks current restaurant permissions in PostgreSQL on every protected request, including movement replays. The shared PostgreSQL schema will use row-level security with tenant context set inside authorized transactions.
+The planned NestJS modular monolith contains Identity, Restaurant, Inventory and Notification. Identity will read the current membership role from PostgreSQL on every protected request, including movement replays, and derive permissions through a static TypeScript mapping. The shared PostgreSQL schema uses row-level security with tenant context set inside authorized transactions.
 
 Inventory uses exact decimal arithmetic and atomic conditional withdrawals. One transaction claims the request idempotency key, updates stock, records the movement, writes a low-stock outbox event when applicable and stores the successful result. A Transactional Outbox makes committed events recoverable, and Notification processes repeat deliveries idempotently. [Architecture overview](docs/architecture.md) · [Accepted ADRs](docs/adr/)
 
@@ -115,7 +138,7 @@ flowchart LR
 
 Architecture decisions, contract design, baseline review, human approval and targeted documentation corrections are complete. Final independent verification and GitHub publication are pending.
 
-- Extend the PostgreSQL harness with the mandatory isolation, rollback and concurrency tests as the database schema and policies are implemented.
+- Extend the PostgreSQL checks through the application boundary and verify concurrent inventory and outbox workflows as they are implemented.
 - Implement the backend and Flutter client against the verified contracts.
 - Exercise parallel agent execution with Git worktree isolation and enforce automated quality gates in GitHub Actions.
 - Deploy the backend to Google Cloud Run after implementation and deployment checks pass.

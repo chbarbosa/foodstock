@@ -2,7 +2,7 @@
 
 FoodStock is a multi-tenant SaaS for restaurant inventory management and a demonstration of agentic software engineering under human technical leadership. The MVP covers restaurant-specific authorization, ingredients and stock movements, and notifications on entry into low stock.
 
-The ADRs describe the accepted design. The human technical lead approved the 12 REST operations, nine permissions, API wire shapes and error mappings, Identity interface and v1 low-stock event envelope, subject to final verification. Application code, the PostgreSQL test harness, tests, deployments and operational CI/CD gates are planned. [OpenAPI](api/openapi.yaml) · [Authorization contract](api/authorization-contract.md) · [Low-stock event schema](api/events/inventory-low-stock.v1.schema.json) · [Acceptance criteria](api/acceptance-criteria.md)
+The ADRs describe the accepted design. The human technical lead approved the 12 REST operations, nine permissions, API wire shapes and error mappings, Identity interface and v1 low-stock event envelope, subject to final verification. The initial Prisma migration and PostgreSQL security tests cover the database foundation. Application implementation, deployments and operational CI/CD gates are planned. [OpenAPI](api/openapi.yaml) · [Authorization contract](api/authorization-contract.md) · [Low-stock event schema](api/events/inventory-low-stock.v1.schema.json) · [Acceptance criteria](api/acceptance-criteria.md)
 
 ## Initial demonstration scope
 
@@ -53,10 +53,12 @@ flowchart LR
 Sign-in accepts email and password in a JSON body. HTTP 400 uses `INVALID_CREDENTIALS` with the same outward behavior for known and unknown accounts, or `VALIDATION_ERROR` for malformed or invalid payloads. Protected routes return HTTP 401 with `WWW-Authenticate: Bearer` when the JWT is missing, expired or otherwise invalid. [Authentication acceptance criteria](api/acceptance-criteria.md#authentication)
 
 1. The backend authenticates the user through a JWT.
-2. Before any membership query, Identity sets transaction-scoped `app.user_id` from the verified JWT subject. Membership RLS permits reads only of that user's own memberships. Each protected restaurant request, including a replay, checks current membership and role permissions in PostgreSQL. Revocations and role changes take effect on the next check, even with a still-valid JWT. The initial MVP has no permission cache.
+2. Before any membership query, Identity sets transaction-scoped `app.user_id` from the verified JWT subject. Membership RLS permits reads only of that user's own memberships. On each protected restaurant request, including a replay, Identity reads the current membership role from PostgreSQL and derives permissions through a static TypeScript mapping. Revocations and role changes take effect on the next check, even with a still-valid JWT. The initial MVP has no permission cache.
 3. After authorization, the backend sets transaction-scoped `app.restaurant_id` inside the transaction that executes tenant-owned queries. PostgreSQL RLS denies access when the required context is missing or invalid. Neither setting carries over on a reused connection after commit or rollback.
 
 PostgreSQL uses a shared database and schema. Tenant-owned records carry a restaurant identifier. Tenant-aware foreign keys protect relationships, and the database rejects unauthorized tenant ownership changes. Runtime, migration and administrative roles are separate. The runtime role cannot own tenant tables, bypass RLS or assume privileged roles. Errors must avoid disclosing unauthorized resources. See [ADR-003](adr/003-multi-tenancy.md) and [ADR-006](adr/006-database-security-and-agent-isolation.md).
+
+The request boundary must set context with `SET LOCAL` or parameterized `set_config(..., true)` inside the transaction. PostgreSQL treats these settings as assertions from the trusted application. Business permissions and safe API error mapping remain application responsibilities. Validate decimal input scale before database writes because PostgreSQL coerces values to the declared scale of `NUMERIC(15,3)`.
 
 ## Inventory transactions and request idempotency
 
@@ -90,7 +92,7 @@ The dedicated `foodstock_dispatcher` role uses explicit grants and RLS policies 
 Deploy the backend as one Cloud Run application on Google Cloud Platform. Each backend instance runs all four modules, so the modules scale together. Dispatcher design must account for multiple instances and scale-to-zero. See [ADR-001](adr/001-architecture.md) and [ADR-008](adr/008-transactional-outbox.md).
 
 - Authorization on every protected request can affect PostgreSQL load and connection pool utilization. Monitor authorization latency, database load, pool utilization, API latency and operational costs. Consider distributed permission caching only with measurements and preserved revocation guarantees.
-- Identity needs a least-privilege PostgreSQL access path for sign-in. The Prisma transaction and connection-pool strategy also requires implementation design to enforce both transaction-scoped settings and verify isolation after commit and rollback.
+- Identity's sign-in database boundary uses `public.lookup_auth_credentials(text)` before tenant context is established. The Prisma transaction and connection-pool strategy still needs to enforce both transaction-scoped settings and verify isolation after commit and rollback in the application. [Authorization contract](api/authorization-contract.md)
 - Exact dispatcher grants, outbox policy predicates and the consumer's tenant-scoped access require implementation design and review.
 - Idempotency implementation still needs a waiting deadline and retry interval policy, a database contention strategy and Flutter persistence. The contract defines the externally observable behavior.
 - Outbox scheduling, event claiming and permanent-failure handling need implementation design and human review. Scheduling must account for delivery when the Cloud Run application scales to zero.

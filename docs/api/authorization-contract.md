@@ -1,6 +1,10 @@
 # Restaurant authorization contract
 
-The human technical lead approved this public interface and permission vocabulary for the MVP demonstration, subject to final verification. Identity owns authentication, membership, roles, permissions and authorization. Every protected restaurant request, including a successful movement replay, checks current grants in PostgreSQL without a permission cache. See [ADR-003](../adr/003-multi-tenancy.md), [ADR-005](../adr/005-module-ownership-and-authorization.md) and [ADR-006](../adr/006-database-security-and-agent-isolation.md).
+The human technical lead approved this public interface and permission vocabulary for the MVP demonstration, subject to final verification. Identity owns authentication, membership, roles, permissions and authorization. For each protected restaurant request, including a successful movement replay, Identity reads the current membership role from PostgreSQL and derives permissions through a static TypeScript mapping without a permission cache. See [ADR-003](../adr/003-multi-tenancy.md), [ADR-005](../adr/005-module-ownership-and-authorization.md) and [ADR-006](../adr/006-database-security-and-agent-isolation.md).
+
+## Sign-in database boundary
+
+Identity calls `public.lookup_auth_credentials(text)` with a bound email parameter before setting request context. PostgreSQL trims surrounding spaces and lowercases the email for an exact match, with normalized uniqueness enforced on stored addresses. The function returns the user ID and password hash for one match or zero rows for an unknown email. Only the runtime login receives an execution grant. Identity must keep hashes and lookup results out of logs and responses and preserve the same observable invalid-credential behavior for unknown accounts and wrong passwords. [Authentication acceptance criteria](acceptance-criteria.md#authentication)
 
 ## Identity public interface
 
@@ -38,7 +42,7 @@ On `allowed`, the caller sets transaction-scoped `app.restaurant_id` inside the 
 | `inventory:thresholds:update` | Update an ingredient's minimum stock threshold. | Yes | |
 | `notifications:read` | List persisted low-stock notifications. | Yes | Yes |
 
-Each restaurant membership has one predefined business role. MANAGER grants all nine permissions and EMPLOYEE grants the five shown above. The MVP has no individual permission customization. Permissions are explicit. A write grant does not imply a separate read grant. The response to a successful write includes the result defined by that write operation. The demonstration uses predefined synthetic users, restaurants and role assignments. Role assignment and membership management workflows remain outside the demonstration.
+Each restaurant membership stores one predefined business role. The static mapping grants MANAGER all nine permissions and EMPLOYEE the five shown above. The MVP has no individual permission customization. Permissions are explicit. A write grant does not imply a separate read grant. The response to a successful write includes the result defined by that write operation. The demonstration uses predefined synthetic users, restaurants and role assignments. Role assignment and membership management workflows remain outside the demonstration.
 
 ## Module boundaries
 

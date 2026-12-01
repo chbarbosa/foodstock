@@ -16,6 +16,7 @@ services:
     volumes:
       - postgres-data:/var/lib/postgresql/data
       - ./postgres/10-roles.sql:/docker-entrypoint-initdb.d/10-roles.sql:ro
+      - ./postgres/20-auth-owner.sql:/docker-entrypoint-initdb.d/20-auth-owner.sql:ro
       - ./postgres/smoke.sh:/opt/foodstock/smoke.sh:ro
     healthcheck:
       test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'foodstock_admin', '-d', 'foodstock']
