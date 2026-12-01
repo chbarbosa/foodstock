@@ -8,7 +8,7 @@ The initial demonstration covers 12 REST operations and nine permissions. It use
 
 Inventory operations cover ingredient creation at zero stock without a low-stock event, ingredient and stock reads, name-only ingredient updates, receipts, withdrawals, movement history, separate minimum-stock updates and consultation of persisted low-stock notifications. Ingredient, movement and notification lists are paginated. Public signup, credential recovery, restaurant provisioning, invitations, role assignment and membership management are outside the demonstration. Commercial requirements for those workflows remain to be defined.
 
-The repository contains accepted architecture decisions and MVP contracts approved by the human technical lead, subject to final verification. Sign-in uses HTTP 400 for invalid credentials, and protected routes use HTTP 401 with a Bearer challenge when JWT authentication fails. Application directories are scaffolded. [Authentication acceptance criteria](docs/api/acceptance-criteria.md#authentication)
+The repository contains accepted architecture decisions and MVP contracts approved by the human technical lead, subject to final verification. Sign-in uses HTTP 400 for invalid credentials, and protected routes use HTTP 401 with a Bearer challenge when JWT authentication fails. [Authentication acceptance criteria](docs/api/acceptance-criteria.md#authentication)
 
 ## Target Technology Stack
 
@@ -21,7 +21,66 @@ The repository contains accepted architecture decisions and MVP contracts approv
 | Infrastructure and delivery | Docker Compose, GitHub Actions and Google Cloud Run |
 | Agent work | Codex |
 
-OpenAPI documents the contract, and Codex has been used for documentation and review. Framework initialization, test infrastructure and delivery tooling are planned.
+OpenAPI documents the MVP contract. The engineering foundation includes a NestJS health route, a Flutter web scaffold, a Prisma PostgreSQL schema and a local database smoke test.
+
+## Local setup and validation
+
+Use Node.js 24 LTS or 26 with npm 11, Flutter 3.50.1 with its bundled Dart 3.14.0, and Docker with Compose v2. The Compose file pins PostgreSQL 17.12. Run the examples from the repository root in PowerShell. On other shells, use `npm` in place of `npm.cmd` and `cp` in place of `Copy-Item`.
+
+### Backend
+
+```powershell
+Set-Location backend
+npm.cmd ci
+npm.cmd run build
+npm.cmd run lint
+npm.cmd test
+npm.cmd run prisma:validate
+Copy-Item .env.example .env
+npm.cmd start
+```
+
+Copy the template on first setup. The health route and schema validation run without a database. With the backend running, use a second terminal to check process liveness. Expect HTTP 200 with `{"status":"ok"}`.
+
+```powershell
+curl.exe --fail http://127.0.0.1:3000/health
+```
+
+### Flutter client
+
+```powershell
+Set-Location frontend
+flutter pub get --enforce-lockfile
+flutter analyze --no-pub
+flutter test --no-pub
+flutter build web --no-pub
+flutter run -d web-server --web-hostname 127.0.0.1
+```
+
+For the browser integration smoke test, start a ChromeDriver version that matches your installed Chrome in a separate terminal, then run the Flutter driver from `frontend`. [Flutter integration-test instructions](https://docs.flutter.dev/testing/integration-tests)
+
+```powershell
+chromedriver --port=4444
+```
+
+```powershell
+flutter drive --no-pub -d web-server --driver=test_driver/integration_test.dart --target=integration_test/app_test.dart
+```
+
+### PostgreSQL
+
+From the repository root, copy the infrastructure template once. Set four distinct local-only passwords in `infrastructure/.env` before running Compose. Random hexadecimal passwords work without URL escaping. Use synthetic data. Keep database administration, migration, and dispatcher credentials in the infrastructure environment. When application database access is added, populate `backend/.env` with only the `foodstock_runtime` URL and its URL-encoded password. Prisma CLI configuration reads `PRISMA_MIGRATION_DATABASE_URL` from the migration process environment if a future CLI command needs a connection.
+
+```powershell
+Copy-Item infrastructure/.env.example infrastructure/.env
+Set-Location infrastructure
+docker compose config --quiet
+docker compose up -d --wait
+docker compose exec -T postgres sh /opt/foodstock/smoke.sh
+docker compose stop
+```
+
+Compose binds PostgreSQL to `127.0.0.1:5432`. PostgreSQL creates the four logins when it initializes an empty volume. Editing the environment file later does not rotate existing database passwords. The smoke script authenticates over TCP as each role and checks that the migration role can create schema objects and that the runtime and dispatcher roles lack elevated privileges.
 
 ## Architecture
 
@@ -56,7 +115,7 @@ flowchart LR
 
 Architecture decisions, contract design, baseline review, human approval and targeted documentation corrections are complete. Final independent verification and GitHub publication are pending.
 
-- Establish the engineering baseline and a runnable PostgreSQL test harness for isolation, rollback and concurrency tests.
+- Extend the PostgreSQL harness with the mandatory isolation, rollback and concurrency tests as the database schema and policies are implemented.
 - Implement the backend and Flutter client against the verified contracts.
 - Exercise parallel agent execution with Git worktree isolation and enforce automated quality gates in GitHub Actions.
 - Deploy the backend to Google Cloud Run after implementation and deployment checks pass.

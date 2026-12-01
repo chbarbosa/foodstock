@@ -1,0 +1,21 @@
+\getenv migration_password POSTGRES_MIGRATION_PASSWORD
+\getenv runtime_password POSTGRES_RUNTIME_PASSWORD
+\getenv dispatcher_password POSTGRES_DISPATCHER_PASSWORD
+
+BEGIN;
+
+CREATE ROLE foodstock_migration LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE
+  NOINHERIT NOREPLICATION NOBYPASSRLS PASSWORD :'migration_password';
+CREATE ROLE foodstock_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE
+  NOINHERIT NOREPLICATION NOBYPASSRLS PASSWORD :'runtime_password';
+CREATE ROLE foodstock_dispatcher LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE
+  NOINHERIT NOREPLICATION NOBYPASSRLS PASSWORD :'dispatcher_password';
+
+REVOKE ALL ON DATABASE foodstock FROM PUBLIC;
+GRANT CONNECT ON DATABASE foodstock TO foodstock_migration, foodstock_runtime, foodstock_dispatcher;
+
+REVOKE ALL ON SCHEMA public FROM PUBLIC;
+ALTER SCHEMA public OWNER TO foodstock_migration;
+GRANT USAGE ON SCHEMA public TO foodstock_runtime, foodstock_dispatcher;
+
+COMMIT;

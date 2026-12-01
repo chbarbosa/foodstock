@@ -1,0 +1,27 @@
+name: foodstock
+
+services:
+  postgres:
+    image: postgres:17.12-bookworm
+    environment:
+      POSTGRES_DB: foodstock
+      POSTGRES_USER: foodstock_admin
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Set POSTGRES_ADMIN_PASSWORD in infrastructure/.env}
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+      POSTGRES_RUNTIME_PASSWORD: ${POSTGRES_RUNTIME_PASSWORD:?Set POSTGRES_RUNTIME_PASSWORD in infrastructure/.env}
+      POSTGRES_MIGRATION_PASSWORD: ${POSTGRES_MIGRATION_PASSWORD:?Set POSTGRES_MIGRATION_PASSWORD in infrastructure/.env}
+      POSTGRES_DISPATCHER_PASSWORD: ${POSTGRES_DISPATCHER_PASSWORD:?Set POSTGRES_DISPATCHER_PASSWORD in infrastructure/.env}
+    ports:
+      - '127.0.0.1:5432:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./postgres/10-roles.sql:/docker-entrypoint-initdb.d/10-roles.sql:ro
+      - ./postgres/smoke.sh:/opt/foodstock/smoke.sh:ro
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'foodstock_admin', '-d', 'foodstock']
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  postgres-data:

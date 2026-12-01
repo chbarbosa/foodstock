@@ -7,6 +7,7 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
+/backend/src/generated/prisma/
 
 # Dart and Flutter
 .dart_tool/
@@ -15,6 +16,7 @@ pnpm-debug.log*
 .pub/
 .flutter-plugins
 .flutter-plugins-dependencies
+.widget_preview/
 build/
 
 # Local environment files
@@ -27,20 +29,17 @@ build/
 /secrets.local/
 *.local.pem
 private-key.pem
-*-private-key.pem
-*-key.pem
-private-key.pem
-*-private-key.pem
 *-key.pem
 *.key
 *.p12
 *.pfx
 id_rsa
 id_ed25519
+.pgpass
+pgpass.conf
 service-account.json
 service-account-*.json
 *-service-account.json
-*-service-account-*.json
 application_default_credentials.json
 !service-account-*.example.json
 !*-service-account-*.example.json
@@ -48,65 +47,17 @@ application_default_credentials.json
 # Local database dumps
 /db-dumps/
 *.pgdump
-*.pgdump.gz
-*.dump.sql
-*.dump.sql.gz
-
-# Local agent audit and execution logs
-/.codex/logs/
-/docs/agents/audit.local/
-*.audit.log
-*.execution.log
-
-# Local secrets and cloud credentials
-/secrets.local/
-*.local.pem
-*.key
-*.p12
-*.pfx
-id_rsa
-id_ed25519
-service-account.json
-service-account-*.json
-*-service-account.json
-*-service-account-*.json
-application_default_credentials.json
-!service-account-*.example.json
-!*-service-account-*.example.json
-
-# Local database dumps
-/db-dumps/
-*.pgdump
-*.pgdump.gz
-*.dump.sql
-*.dump.sql.gz
-
-# Local agent audit and execution logs
-/.codex/logs/
-/docs/agents/audit.local/
-*.audit.log
-*.execution.log
-
-# Local secrets and cloud credentials
-/secrets.local/
-*.local.pem
-*.key
-*.p12
-*.pfx
-id_rsa
-id_ed25519
-service-account.json
-service-account-*.json
-*-service-account.json
-application_default_credentials.json
-!service-account-*.example.json
-
-# Local database dumps
-/db-dumps/
-*.pgdump
+*.pgdump.*
 *.dump
-*.dump.sql
-*.dump.sql.gz
+*.dump.*
+*.sql.gz
+*.sql.bz2
+*.sql.xz
+*.sql.zst
+*.sql.zip
+*.sql.7z
+*.sql.tar
+*.sql.tar.*
 
 # Local agent audit and execution logs
 /.codex/logs/
