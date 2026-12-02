@@ -1,15 +1,17 @@
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { Global, Module, NotFoundException } from '@nestjs/common';
+import { NotFoundException } from '@nestjs/common';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { PrismaClientKnownRequestError } from '@prisma/client/runtime/client';
 import request from 'supertest';
 import { PrismaClient } from '../../src/generated/prisma/client';
 import type { InventoryUnit, Prisma } from '../../src/generated/prisma/client';
+import { IdentityJwtGuard } from '../../src/identity/identity-authentication';
 import { InventoryModule } from '../../src/inventory/inventory.module';
 import { RESTAURANT_AUTHORIZATION } from '../../src/shared/authorization';
 import type { Permission, RestaurantAuthorization } from '../../src/shared/authorization';
+import { fixtureIdentityGuard } from '../support/identity-guard.fixture';
 
 // From backend, run npm test -- --config test/inventory/jest.postgres.config.cjs.
 // Supply the assigned DATABASE_URL and the matching @prisma/adapter-pg on Node's module path.
@@ -105,13 +107,6 @@ describe('Inventory module with assigned PostgreSQL', () => {
     },
   };
 
-  @Global()
-  @Module({
-    providers: [{ provide: RESTAURANT_AUTHORIZATION, useValue: authorization }],
-    exports: [RESTAURANT_AUTHORIZATION],
-  })
-  class FixtureAuthorizationModule {}
-
   beforeAll(async () => {
     db = assignedDatabase();
     const [role] = await db.$queryRaw<{ restricted: boolean }[]>`
@@ -122,15 +117,12 @@ describe('Inventory module with assigned PostgreSQL', () => {
       WHERE r.rolname = current_user AND c.oid = 'public.ingredients'::regclass
     `;
     expect(role?.restricted).toBe(true);
-    const module = await Test.createTestingModule({
-      imports: [FixtureAuthorizationModule, InventoryModule],
-    }).compile();
+    const subjects = new Map([[bearer[1], manager], [employeeBearer[1], employee]]);
+    const module = await Test.createTestingModule({ imports: [InventoryModule] })
+      .overrideProvider(RESTAURANT_AUTHORIZATION).useValue(authorization)
+      .overrideGuard(IdentityJwtGuard).useValue(fixtureIdentityGuard(subjects))
+      .compile();
     app = module.createNestApplication();
-    app.use((req: { headers: { authorization?: string }; user?: { sub: string } }, _res: unknown, next: () => void) => {
-      if (req.headers.authorization === bearer[1]) req.user = { sub: manager };
-      if (req.headers.authorization === employeeBearer[1]) req.user = { sub: employee };
-      next();
-    });
     await app.init();
   });
 

@@ -32,11 +32,12 @@ Use Node.js 24 LTS or 26 with npm 11, Flutter 3.50.1 with its bundled Dart 3.14.
 ```powershell
 Set-Location backend
 npm.cmd ci
+npx.cmd prisma generate --config prisma.config.ts
 npm.cmd run build
 npm.cmd run lint
 npm.cmd test
 npm.cmd run prisma:validate
-Copy-Item .env.example .env
+if (-not (Test-Path -LiteralPath .env)) { Copy-Item .env.example .env }
 npm.cmd start
 ```
 
@@ -69,7 +70,7 @@ flutter drive --no-pub -d web-server --driver=test_driver/integration_test.dart 
 
 ### PostgreSQL
 
-From the repository root, copy the infrastructure template once. Set four distinct local-only passwords in `infrastructure/.env` before running Compose. Random hexadecimal passwords work without URL escaping. Use synthetic data. Keep database administration, migration, and dispatcher credentials in the infrastructure environment. When application database access is added, populate `backend/.env` with only the `foodstock_runtime` URL and its URL-encoded password.
+From the repository root, copy the infrastructure template once. Set four distinct local-only passwords in `infrastructure/.env` before running Compose. Random hexadecimal passwords work without URL escaping. Use synthetic data. Keep database administration, migration, and dispatcher credentials in the operator environment. Configure the assigned runtime `DATABASE_URL` with its URL-encoded password in the private, Git-ignored `backend/.env`. To run the backend with sign-in enabled, also set a local `JWT_SECRET` of at least 32 bytes.
 
 ```powershell
 Copy-Item infrastructure/.env.example infrastructure/.env
@@ -114,20 +115,19 @@ Use the assigned database at `127.0.0.1:5432` with Prisma schema `public`.
 | `foodstock-identity` | `foodstock_identity_test` | `foodstock_identity_runtime` |
 | `foodstock-restaurant` | `foodstock_restaurant_test` | `foodstock_restaurant_runtime` |
 | `foodstock-inventory` | `foodstock_inventory_test` | `foodstock_inventory_runtime` |
+| `foodstock-integration` | `foodstock_integration_test` | `foodstock_integration_runtime` |
 
-Start each worktree from the integrated baseline on `main`. The operator supplies its assigned `DATABASE_URL` through the isolated worktree process environment or a private, ignored `backend/.env` within that environment. The URL has the form `postgresql://<runtime-login>:<encoded-password>@127.0.0.1:5432/<test-database>?schema=public`.
+The Database Agent supplies each worktree's assigned `DATABASE_URL` in its private, Git-ignored `backend/.env`. The URL has the form `postgresql://<runtime-login>:<encoded-password>@127.0.0.1:5432/<test-database>?schema=public`. Load the file with Node's `--env-file=.env` from `backend/` before Jest starts.
 
-On this Windows setup, the operator account can decrypt the assigned URL from `%LOCALAPPDATA%\FoodStock\agent-db\<module>.dpapi`. In a dedicated PowerShell 7 process for the assigned worktree, load only that module's secret before starting the test command.
+Keep administrator, migration, and dispatcher credentials and Docker access in the operator environment. The integration owner applies migrations and fixtures using the corresponding operator credentials. Keep runtime secrets out of tracked files, task messages, and logs.
+
+For the Day 5 suite, the Database Agent prepares the dedicated database with the existing migrations and synthetic fixtures, then supplies `DATABASE_URL` and `FOODSTOCK_IDENTITY_TEST_PASSWORD` in the private, Git-ignored `backend/.env`. The suite generates its own temporary JWT signing key. Run from `backend/` after generating Prisma Client.
 
 ```powershell
-$agentModule = 'identity' # Use restaurant or inventory for that worktree.
-$runtimeSecretFile = Join-Path $env:LOCALAPPDATA "FoodStock/agent-db/$agentModule.dpapi"
-$env:DATABASE_URL = ConvertFrom-SecureString -SecureString (
-    ConvertTo-SecureString (Get-Content -Raw -LiteralPath $runtimeSecretFile).Trim()
-) -AsPlainText
+node --experimental-vm-modules --env-file=.env ./node_modules/jest/bin/jest.js --runInBand --config test/integration/jest.postgres.config.cjs
 ```
 
-Keep the encrypted handoffs, Docker access, and administrator, migration, and dispatcher credentials in the operator environment. Use separate process environments for each agent and keep runtime secrets out of shared checkout files, task messages, and logs. The integration owner applies migrations and fixtures with the corresponding operator credentials.
+The suite restores the original synthetic restaurant name and leaves a uniquely named synthetic ingredient in the dedicated database after each successful run.
 
 ## Architecture
 

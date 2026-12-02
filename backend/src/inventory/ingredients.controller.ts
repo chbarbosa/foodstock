@@ -9,23 +9,17 @@ import {
   Patch,
   Post,
   Query,
-  UnauthorizedException,
+  Req,
   UseFilters,
-  createParamDecorator,
+  UseGuards,
 } from '@nestjs/common';
-import type { ArgumentsHost, ExceptionFilter, ExecutionContext } from '@nestjs/common';
+import type { ArgumentsHost, ExceptionFilter } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import { PrismaClientKnownRequestError } from '@prisma/client/runtime/client';
-import { isIdentifier } from './ingredient-input';
+import { IdentityJwtGuard, IdentityUserId } from '../identity/identity-authentication';
 import { IngredientsService } from './ingredients.service';
 
-const VerifiedUserId = createParamDecorator((_data: unknown, context: ExecutionContext) => {
-  // Identity's request boundary must populate the verified JWT principal.
-  const request = context.switchToHttp().getRequest<{ user?: { sub?: unknown } }>();
-  const subject = request.user?.sub;
-  if (!isIdentifier(subject)) throw new UnauthorizedException();
-  return subject;
-});
+type ContentTypeRequest = { is(type: string): string | false | null };
 
 const errorResponses: Partial<Record<number, { code: string; message: string }>> = {
   400: { code: 'VALIDATION_ERROR', message: 'The request is invalid.' },
@@ -69,12 +63,13 @@ export class InventoryHttpErrors implements ExceptionFilter {
 
 @Controller('restaurants/:restaurantId/ingredients')
 @UseFilters(InventoryHttpErrors)
+@UseGuards(IdentityJwtGuard)
 export class IngredientsController {
   constructor(private readonly ingredients: IngredientsService) {}
 
   @Get()
   list(
-    @VerifiedUserId() userId: string,
+    @IdentityUserId() userId: string,
     @Param('restaurantId') restaurantId: string,
     @Query() query: Record<string, unknown>,
   ) {
@@ -83,16 +78,17 @@ export class IngredientsController {
 
   @Post()
   create(
-    @VerifiedUserId() userId: string,
+    @IdentityUserId() userId: string,
+    @Req() request: ContentTypeRequest,
     @Param('restaurantId') restaurantId: string,
     @Body() body: unknown,
   ) {
-    return this.ingredients.create(userId, restaurantId, body);
+    return this.ingredients.create(userId, restaurantId, request.is('application/json') ? body : undefined);
   }
 
   @Get(':ingredientId')
   get(
-    @VerifiedUserId() userId: string,
+    @IdentityUserId() userId: string,
     @Param('restaurantId') restaurantId: string,
     @Param('ingredientId') ingredientId: string,
   ) {
@@ -101,11 +97,12 @@ export class IngredientsController {
 
   @Patch(':ingredientId')
   rename(
-    @VerifiedUserId() userId: string,
+    @IdentityUserId() userId: string,
+    @Req() request: ContentTypeRequest,
     @Param('restaurantId') restaurantId: string,
     @Param('ingredientId') ingredientId: string,
     @Body() body: unknown,
   ) {
-    return this.ingredients.rename(userId, restaurantId, ingredientId, body);
+    return this.ingredients.rename(userId, restaurantId, ingredientId, request.is('application/json') ? body : undefined);
   }
 }

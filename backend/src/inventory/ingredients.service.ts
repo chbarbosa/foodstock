@@ -1,10 +1,4 @@
-import {
-  Inject,
-  Injectable,
-  NotFoundException,
-  Optional,
-  ServiceUnavailableException,
-} from '@nestjs/common';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type { Ingredient, Prisma } from '../generated/prisma/client';
 import { RESTAURANT_AUTHORIZATION } from '../shared/authorization';
 import type { Permission, RestaurantAuthorization } from '../shared/authorization';
@@ -65,9 +59,8 @@ async function listPage(tx: Prisma.TransactionClient, restaurantId: string, inpu
 @Injectable()
 export class IngredientsService {
   constructor(
-    // Until Identity exports the provider, keep application startup available and fail closed.
-    @Optional() @Inject(RESTAURANT_AUTHORIZATION)
-    private readonly authorization?: RestaurantAuthorization,
+    @Inject(RESTAURANT_AUTHORIZATION)
+    private readonly authorization: RestaurantAuthorization,
   ) {}
 
   list(userId: string, restaurantId: string, query: Record<string, unknown>) {
@@ -121,7 +114,6 @@ export class IngredientsService {
     operation: (tx: Prisma.TransactionClient) => Promise<T>,
   ): Promise<T> {
     validateIdentifier(restaurantId);
-    if (!this.authorization) throw new ServiceUnavailableException();
     return this.authorization.executeAuthorized(userId, restaurantId, permission, operation);
   }
 }

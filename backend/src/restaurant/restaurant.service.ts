@@ -1,5 +1,5 @@
 import {
-  BadRequestException, Inject, Injectable, NotFoundException, Optional, ServiceUnavailableException,
+  BadRequestException, Inject, Injectable, NotFoundException, ServiceUnavailableException,
 } from '@nestjs/common';
 import type { Prisma } from '../generated/prisma/client';
 import { RESTAURANT_AUTHORIZATION } from '../shared/authorization';
@@ -10,7 +10,7 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![\
 @Injectable()
 export class RestaurantService {
   constructor(
-    @Optional() @Inject(RESTAURANT_AUTHORIZATION)
+    @Inject(RESTAURANT_AUTHORIZATION)
     private readonly authorization?: RestaurantAuthorization,
   ) {}
 

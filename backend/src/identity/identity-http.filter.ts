@@ -9,6 +9,12 @@ export class IdentityHttpFilter extends BaseExceptionFilter {
   }
 
   override catch(error: unknown, host: ArgumentsHost): void {
+    // Express parser failures reach the global filter before route filters can handle them.
+    if (error instanceof HttpException && error.getStatus() === 400 && !(error instanceof IdentityError)) {
+      super.catch(validationError(), host);
+      return;
+    }
+
     const request = host.switchToHttp().getRequest<{ method: string; path: string }>();
     const path = request.path.toLowerCase().replace(/\/$/, '');
     const isIdentityRoute = (request.method === 'POST' && path === '/auth/token') ||
@@ -18,10 +24,6 @@ export class IdentityHttpFilter extends BaseExceptionFilter {
       return;
     }
 
-    // Express rejects malformed JSON before Nest calls the controller.
-    const response = error instanceof HttpException && error.getStatus() === 400
-      ? validationError()
-      : internalError();
-    super.catch(response, host);
+    super.catch(internalError(), host);
   }
 }

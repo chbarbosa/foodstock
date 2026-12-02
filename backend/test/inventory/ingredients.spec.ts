@@ -1,12 +1,14 @@
-import { Global, Logger, Module, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { Decimal, PrismaClientKnownRequestError } from '@prisma/client/runtime/client';
 import request from 'supertest';
 import type { Prisma } from '../../src/generated/prisma/client';
+import { IdentityJwtGuard } from '../../src/identity/identity-authentication';
 import { InventoryModule } from '../../src/inventory/inventory.module';
 import { RESTAURANT_AUTHORIZATION } from '../../src/shared/authorization';
 import type { RestaurantAuthorization } from '../../src/shared/authorization';
+import { fixtureIdentityGuard } from '../support/identity-guard.fixture';
 
 describe('Inventory HTTP with fixture authorization', () => {
   const userId = '00000000-0000-0000-0000-000000000001';
@@ -36,23 +38,15 @@ describe('Inventory HTTP with fixture authorization', () => {
   const authorization: RestaurantAuthorization = {
     executeAuthorized: execute as RestaurantAuthorization['executeAuthorized'],
   };
-  @Global()
-  @Module({
-    providers: [{ provide: RESTAURANT_AUTHORIZATION, useValue: authorization }],
-    exports: [RESTAURANT_AUTHORIZATION],
-  })
-  class FixtureAuthorizationModule {}
+  const bearer = ['Authorization', 'Bearer synthetic-inventory-test'] as const;
   let app: INestApplication;
 
   beforeAll(async () => {
-    const module = await Test.createTestingModule({
-      imports: [FixtureAuthorizationModule, InventoryModule],
-    }).compile();
+    const module = await Test.createTestingModule({ imports: [InventoryModule] })
+      .overrideProvider(RESTAURANT_AUTHORIZATION).useValue(authorization)
+      .overrideGuard(IdentityJwtGuard).useValue(fixtureIdentityGuard(new Map([[bearer[1], userId]])))
+      .compile();
     app = module.createNestApplication();
-    app.use((req: { headers: { authorization?: string }; user?: { sub: string } }, _res: unknown, next: () => void) => {
-      if (req.headers.authorization === 'Bearer synthetic-inventory-test') req.user = { sub: userId };
-      next();
-    });
     await app.init();
   });
 
@@ -60,7 +54,6 @@ describe('Inventory HTTP with fixture authorization', () => {
   afterEach(() => jest.restoreAllMocks());
   afterAll(async () => app?.close());
 
-  const bearer = ['Authorization', 'Bearer synthetic-inventory-test'] as const;
 
   it('requires a verified principal without reaching the authorization provider', async () => {
     await request(app.getHttpServer()).get(path).set('X-User-Id', userId)
@@ -110,6 +103,16 @@ describe('Inventory HTTP with fixture authorization', () => {
     await request(app.getHttpServer()).patch(`${path}/${ingredientId}`).set(...bearer)
       .send({ name: 'Oil', minimumStock: '2' })
       .expect(400, { code: 'VALIDATION_ERROR', message: 'The request is invalid.' });
+    expect(tx.ingredient.updateManyAndReturn).not.toHaveBeenCalled();
+  });
+
+  it('rejects form-encoded ingredient writes without applying changes', async () => {
+    const invalid = { code: 'VALIDATION_ERROR', message: 'The request is invalid.' };
+    await request(app.getHttpServer()).post(path).set(...bearer).type('form')
+      .send({ name: 'Oil', unit: 'L', minimumStock: '0' }).expect(400, invalid);
+    await request(app.getHttpServer()).patch(`${path}/${ingredientId}`).set(...bearer).type('form')
+      .send({ name: 'Oil' }).expect(400, invalid);
+    expect(tx.$queryRaw).not.toHaveBeenCalled();
     expect(tx.ingredient.updateManyAndReturn).not.toHaveBeenCalled();
   });
 

@@ -1,41 +1,30 @@
 import {
-  Body, Controller, Get, Param, Patch, Req, UnauthorizedException, UseFilters,
+  Body, Controller, Get, Param, Patch, Req, UseFilters, UseGuards,
 } from '@nestjs/common';
+import { IdentityJwtGuard, IdentityUserId } from '../identity/identity-authentication';
 import { RestaurantErrorFilter } from './restaurant-error.filter';
 import { RestaurantService } from './restaurant.service';
 
-interface AuthenticatedRequest {
-  // Set exclusively by the application's verified authentication boundary.
-  user?: { userId: string };
-  is(type: string): string | false | null;
-}
-
 @Controller('restaurants/:restaurantId')
 @UseFilters(RestaurantErrorFilter)
+@UseGuards(IdentityJwtGuard)
 export class RestaurantController {
   constructor(private readonly restaurants: RestaurantService) {}
 
   @Get()
-  get(@Req() request: AuthenticatedRequest, @Param('restaurantId') restaurantId: string) {
-    return this.restaurants.get(this.userId(request), restaurantId);
+  get(@IdentityUserId() userId: string, @Param('restaurantId') restaurantId: string) {
+    return this.restaurants.get(userId, restaurantId);
   }
 
   @Patch()
   update(
-    @Req() request: AuthenticatedRequest,
+    @IdentityUserId() userId: string,
+    @Req() request: { is(type: string): string | false | null },
     @Param('restaurantId') restaurantId: string,
     @Body() body: unknown,
   ) {
     return this.restaurants.update(
-      this.userId(request), restaurantId, request.is('application/json') ? body : undefined,
+      userId, restaurantId, request.is('application/json') ? body : undefined,
     );
-  }
-
-  private userId(request: AuthenticatedRequest): string {
-    const userId = request.user?.userId;
-    if (typeof userId !== 'string' || !userId) {
-      throw new UnauthorizedException();
-    }
-    return userId;
   }
 }
