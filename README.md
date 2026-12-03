@@ -137,6 +137,20 @@ node --experimental-vm-modules --env-file=.env ./node_modules/jest/bin/jest.js -
 
 The suite restores the original synthetic restaurant name and leaves a uniquely named synthetic ingredient in the dedicated database after each successful run.
 
+### PostgreSQL security gate
+
+Run `bash infrastructure/postgres/ci.sh` from the repository root with Node.js 24 or 26 and Docker Compose v2.24.4 or later. The gate creates its own Compose project with PostgreSQL 17.12 and a Node.js 24 backend container. It generates credentials for that run, publishes no database port, and removes the project and its database volume on exit.
+
+The gate runs Prisma generation and validation, the backend build, lint, and default Jest suite. It applies migrations as `foodstock_migration`, loads synthetic fixtures as `foodstock_admin`, and executes the existing schema, authentication, runtime, and dispatcher SQL checks under their documented logins. The four PostgreSQL Jest suites run with the migrated runtime privileges. Each suite must meet its current minimum test count and pass every recorded test. Skipped, todo, failed, and missing results fail the gate.
+
+#### Make the check required on `main`
+
+1. After an authorized push, confirm that the pull request to `main` shows the **PostgreSQL security gate** check from GitHub Actions. Use the check name displayed in the pull request when selecting it in repository settings.
+2. With separate Tech Lead approval, update the effective ruleset or branch protection for `main`. Enable required status checks, select **PostgreSQL security gate**, and select GitHub Actions as the expected source when offered. Preserve the other required checks and review rules. Review the bypass list so the intended merge restriction applies.
+3. Verify enforcement separately from workflow execution. Inspect the effective rule for `main`, then confirm on a validation pull request that a pending or failing gate blocks merging and that a passing gate on the latest commit satisfies this requirement. If the repository uses a merge queue, confirm that the gate also runs for the merge group. Record the rule and pull request or check-run links as verification evidence.
+
+See [GitHub's required status check troubleshooting guide](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks).
+
 ## Architecture
 
 The planned NestJS modular monolith contains Identity, Restaurant, Inventory and Notification. Identity will read the current membership role from PostgreSQL on every protected request, including movement replays, and derive permissions through a static TypeScript mapping. The shared PostgreSQL schema uses row-level security with tenant context set inside authorized transactions.
