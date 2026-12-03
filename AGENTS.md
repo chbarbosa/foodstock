@@ -17,6 +17,13 @@ FoodStock is a multi-tenant SaaS for restaurant inventory management and an AI-f
 - Deliver each Issue through one focused pull request linked to that Issue. A second human, distinct from the developer who owns delivery, must review and approve the pull request before integration.
 - Integrate into `main` only after all required quality gates pass and a human approves the integration.
 
+## Pre-implementation Test Scenario Review
+
+- Before coding, analyze the GitHub Issue, its acceptance criteria, and the applicable contracts and ADRs. Propose applicable unit, integration, end-to-end (E2E) and security test scenarios with an expected outcome for each. Scale the test plan to the Issue's complexity and risk.
+- Publish the test plan as a comment on the GitHub Issue and wait for the required human approval before starting implementation. The responsible developer approves ordinary test scenarios. Tech Lead approval is required for changes involving security, architecture, concurrency, data integrity or shared contracts.
+- Obtain human approval before removing or weakening any approved scenario. Apply the same approval authority to the revised scenarios.
+- Trivial documentation changes are exempt from pre-implementation test scenario review.
+
 ## Stack and architecture
 
 - Use NestJS and TypeScript, Flutter and Dart, PostgreSQL and Prisma, and OpenAPI. Use Jest and Supertest for backend tests and Flutter Test and `integration_test` for frontend tests.
