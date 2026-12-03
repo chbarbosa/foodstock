@@ -6,7 +6,16 @@ FoodStock is a multi-tenant SaaS for restaurant inventory management and an AI-f
 
 - The human technical lead owns architectural decisions and approves changes to shared contracts, frameworks, dependencies and architectural patterns. Follow accepted ADRs, report conflicts before implementation and preserve approved business requirements.
 - Read applicable instructions, ADRs and available contracts before implementation. Confirm scope and acceptance criteria, identify dependencies and affected files, and report missing context instead of inventing decisions.
-- Stay within assigned files and module ownership. Preserve others' changes and avoid unrelated refactoring. The designated integration owner coordinates shared contracts and database migrations. Define contracts before parallel implementation and use isolated branches or worktrees for parallel tasks.
+- Stay within assigned files and module ownership. Preserve others' changes and avoid unrelated refactoring. The designated integration owner coordinates shared contracts and database migrations. Define contracts before parallel implementation.
+
+## Team development workflow
+
+- Start development from a GitHub Issue with an assigned developer, a clear scope, testable acceptance criteria and known dependencies. Organize business features into small vertical slices that deliver a testable outcome across the layers involved.
+- The assigned developer owns delivery through review and integration and personally reviews all agent-generated code before submitting it for review.
+- Use subagents only when parallelization provides a clear benefit. Give each concurrent write task its own branch and worktree and agree on file ownership before editing.
+- Consult shared DBA, Security and Quality specialists on demand. Architectural, shared contract and security changes require explicit Tech Lead approval before implementation. Have someone who did not make a security test change independently validate it and record the evidence in the pull request.
+- Deliver each Issue through one focused pull request linked to that Issue. A second human, distinct from the developer who owns delivery, must review and approve the pull request before integration.
+- Integrate into `main` only after all required quality gates pass and a human approves the integration.
 
 ## Stack and architecture
 
@@ -34,6 +43,16 @@ FoodStock is a multi-tenant SaaS for restaurant inventory management and an AI-f
 - Run database security and concurrency tests against real PostgreSQL. Use production-equivalent runtime privileges for security tests and independent connections for concurrency tests. Never weaken security controls or security tests to make an implementation pass. Disabling, skipping or weakening failing tests and changing security policies or mandatory security tests require explicit human approval.
 - Human approval requires satisfied acceptance criteria, successful relevant builds, tests and static analysis, respected module boundaries, satisfied security requirements and updated documentation where needed. Mandatory CI/CD checks must block merges and deployments that violate these requirements.
 - Report the implementation summary, files changed, checks run and results, architectural and security concerns, assumptions and limitations, and remaining work. Claim success only for checks that ran successfully.
+
+## Definition of Done
+
+A GitHub Issue is done when all of the following are true.
+
+- The Issue's acceptance criteria are met and its focused pull request is linked to it. Relevant documentation and contracts are current.
+- The change respects module boundaries, accepted ADRs and security requirements. Required Tech Lead approvals and independent validation of any security test changes are recorded.
+- Relevant builds, automated tests and static analysis pass. Every new business rule has automated coverage, and applicable mandatory ADR tests pass under the conditions specified above.
+- The pull request records the changes, checks and results, and any concerns, assumptions, limitations or follow-up work. The delivery owner has reviewed all agent-generated code and a second human has approved the pull request.
+- The pull request has been integrated into `main` after all required quality gates passed and a human approved integration.
 
 ## Operational restrictions
 
