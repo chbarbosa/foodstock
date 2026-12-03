@@ -1,0 +1,11 @@
+# Overlay for the disposable PostgreSQL CI job. Paths are relative to compose.yaml.
+services:
+  postgres:
+    ports: !reset []
+  backend:
+    image: node:24-bookworm
+    network_mode: service:postgres
+    command: ["sleep", "infinity"]
+    working_dir: /work
+    tmpfs:
+      - /work:exec
