@@ -1,14 +1,25 @@
-# FoodStock — Human-led, AI-first Software Engineering
+# FoodStock — Human-Led Agentic Engineering
 
 ## Project Overview
 
-FoodStock is a multi-tenant restaurant inventory SaaS prototype and a practical experiment in human-governed agentic software development. Its business goal is to give restaurant teams an accurate record of what is in stock, how it changed and when it needs replenishment.
+FoodStock is a multi-tenant restaurant inventory SaaS prototype and a Human-Led Agentic Engineering experiment. Its business goal is to give restaurant teams an accurate record of what is in stock, how it changed and when it needs replenishment. The technical lead owns architecture and shared contracts. Agents contribute implementation, tests and reviews under human approval.
 
-The initial demonstration covers 12 REST operations and nine permissions. It uses synthetic, predefined users, restaurants and memberships with a MANAGER or EMPLOYEE role per membership. Users sign in with email and password, use a JWT on protected requests, discover their own memberships and, with the required grants, read restaurant details or change the restaurant name.
+[Local setup and validation](#local-setup-and-validation)
 
-Inventory operations cover ingredient creation at zero stock without a low-stock event, ingredient and stock reads, name-only ingredient updates, receipts, withdrawals, movement history, separate minimum-stock updates and consultation of persisted low-stock notifications. Ingredient, movement and notification lists are paginated. Public signup, credential recovery, restaurant provisioning, invitations, role assignment and membership management are outside the demonstration. Commercial requirements for those workflows remain to be defined.
+### Implemented prototype
 
-The repository contains accepted architecture decisions and MVP contracts approved by the human technical lead, subject to final verification. Sign-in uses HTTP 400 for invalid credentials, and protected routes use HTTP 401 with a Bearer challenge when JWT authentication fails. [Authentication acceptance criteria](docs/api/acceptance-criteria.md#authentication)
+- **Identity and restaurants.** The API supports email-and-password sign-in, JWT authentication on protected routes, and discovery of the signed-in user's restaurant memberships. Authorized users can read restaurant details or change the restaurant name. Local validation uses synthetic users, restaurants and memberships with a `MANAGER` or `EMPLOYEE` role per membership.
+- **Ingredients and stock reads.** The API supports ingredient creation at zero stock without a low-stock event, detail and stock reads, and name-only updates. Ingredient lists support pagination, name and low-stock filters, and sorting by name.
+- **Flutter web client.** The client signs in and displays restaurant membership IDs. See the client README for running the web app and Identity API on the same origin. [Flutter client](frontend/README.md)
+- **Local infrastructure and CI.** The repository includes an API health route, a PostgreSQL schema with Prisma migrations, a Docker Compose smoke test and a GitHub Actions gate that runs the backend and PostgreSQL checks described below.
+
+Invalid sign-in credentials return HTTP 400. Protected routes return HTTP 401 with a Bearer challenge when JWT authentication fails. [Authentication acceptance criteria](docs/api/acceptance-criteria.md#authentication)
+
+### Planned MVP functionality
+
+The OpenAPI contract defines the target of 12 REST operations and nine permissions. Remaining API work includes stock receipts and withdrawals, paginated movement history, separate minimum-stock updates, and paginated low-stock notification history. Low-stock event dispatch and notification processing are also planned. The Flutter client is planned to grow beyond sign-in and membership discovery to support restaurant, inventory and notification workflows. [OpenAPI contract](docs/api/openapi.yaml)
+
+Public signup, credential recovery, restaurant provisioning, invitations, role assignment and membership management are outside the demonstration scope.
 
 ## Target Technology Stack
 
@@ -20,8 +31,6 @@ The repository contains accepted architecture decisions and MVP contracts approv
 | Testing | Jest and Supertest for the backend, Flutter Test and `integration_test` for the client |
 | Infrastructure and delivery | Docker Compose, GitHub Actions and Google Cloud Run |
 | Agent work | Codex |
-
-OpenAPI documents the MVP contract. The engineering foundation includes a NestJS health route, a Flutter web scaffold, a Prisma PostgreSQL schema and a local database smoke test.
 
 ## Local setup and validation
 
@@ -153,13 +162,13 @@ See [GitHub's required status check troubleshooting guide](https://docs.github.c
 
 ## Architecture
 
-The planned NestJS modular monolith contains Identity, Restaurant, Inventory and Notification. Identity will read the current membership role from PostgreSQL on every protected request, including movement replays, and derive permissions through a static TypeScript mapping. The shared PostgreSQL schema uses row-level security with tenant context set inside authorized transactions.
+The NestJS modular monolith contains Identity, Restaurant, Inventory and a Notification module scaffold. For implemented restaurant-scoped routes, the backend reads the current membership role from PostgreSQL, derives permissions and sets tenant context inside the authorized transaction. The shared PostgreSQL schema enforces row-level security.
 
-Inventory uses exact decimal arithmetic and atomic conditional withdrawals. One transaction claims the request idempotency key, updates stock, records the movement, writes a low-stock outbox event when applicable and stores the successful result. A Transactional Outbox makes committed events recoverable, and Notification processes repeat deliveries idempotently. [Architecture overview](docs/architecture.md) · [Accepted ADRs](docs/adr/)
+The approved design calls for exact decimal arithmetic and atomic conditional withdrawals. The planned movement transaction will claim the request idempotency key, update stock, record the movement, write a low-stock outbox event when applicable and store the successful result. The planned Transactional Outbox will make committed events recoverable, and Notification will process repeat deliveries idempotently. [Architecture overview](docs/architecture.md) · [Accepted ADRs](docs/adr/)
 
-## Agentic Engineering
+## Human-Led Agentic Engineering
 
-The technical lead owns architectural and shared-contract decisions. `AGENTS.md` gives role-specialized agents the scope, security and validation context for their work. The stages exercised so far used manual, sequential orchestration and artifact-based handoffs. Independent agents reviewed the architecture and contract baseline, the lead approved decisions, and a targeted correction pass applied them and checked the documents and schemas. [Agentic workflow](docs/agentic-workflow.md)
+`AGENTS.md` records each agent's scope, security constraints and validation requirements. During the architecture baseline, agents drafted and independently reviewed decisions and contracts, and the technical lead approved them. Implementation extends that workflow through GitHub Issues, isolated worktrees and pull requests. Humans approve shared decisions, review agent-generated changes and authorize integration after the required checks. [Agentic workflow](docs/agentic-workflow.md)
 
 ```mermaid
 flowchart LR
@@ -182,9 +191,10 @@ flowchart LR
 
 ## Roadmap
 
-Architecture decisions, contract design, baseline review, human approval and targeted documentation corrections are complete. Final independent verification and GitHub publication are pending.
+- Complete the planned inventory and notification workflows and validate concurrency, rollback, idempotency and tenant isolation against PostgreSQL.
+- Extend the Flutter client through the remaining restaurant and inventory workflows.
+- Verify required GitHub checks on `main` and prepare the backend for deployment to Google Cloud Run.
 
-- Extend the PostgreSQL checks through the application boundary and verify concurrent inventory and outbox workflows as they are implemented.
-- Implement the backend and Flutter client against the verified contracts.
-- Exercise parallel agent execution with Git worktree isolation and enforce automated quality gates in GitHub Actions.
-- Deploy the backend to Google Cloud Run after implementation and deployment checks pass.
+## License
+
+FoodStock is licensed under the [MIT License](LICENSE).
