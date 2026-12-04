@@ -4,6 +4,8 @@
 
 FoodStock is a multi-tenant restaurant inventory SaaS prototype and a Human-Led Agentic Engineering experiment. Its business goal is to give restaurant teams an accurate record of what is in stock, how it changed and when it needs replenishment. The technical lead owns architecture and shared contracts. Agents contribute implementation, tests and reviews under human approval.
 
+[Local setup and validation](#local-setup-and-validation)
+
 ### Implemented prototype
 
 - **Identity and restaurants.** The API supports email-and-password sign-in, JWT authentication on protected routes, and discovery of the signed-in user's restaurant memberships. Authorized users can read restaurant details or change the restaurant name. Local validation uses synthetic users, restaurants and memberships with a `MANAGER` or `EMPLOYEE` role per membership.
