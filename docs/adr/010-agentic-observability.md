@@ -27,7 +27,10 @@ A common protocol gives FoodStock a consistent collection path across harnesses.
 
 ## Security policy
 
-- Allowlist safe attributes at the source and again at the Collector. Exclude personal data, customer data, secrets, credentials, raw prompts, and sensitive tool payloads. Export telemetry only to local output.
+- Source-side allowlisting is recommended when the harness supports it. Disable capture of excluded content wherever the harness provides controls. Exclude personal data, customer data, secrets, credentials, raw prompts, and sensitive tool payloads.
+- Treat the Collector as a trusted security boundary. It must enforce a default-deny allowlist of approved signals, metric names, and attributes, including permitted values where needed, before any persistence or downstream export. This applies to local output and diagnostic sinks. If filtering fails, the affected telemetry must be dropped or rejected.
+- When the harness cannot filter at the source, unfiltered attributes may be present in Collector memory before filtering. Access to the Collector process, host, or memory dumps can expose that data. Restrict that access and keep raw capture, payload logging, and diagnostic dumps disabled. Internal Collector logs must suppress or redact payloads and attribute values that have not passed the allowlist, including on parsing and processor error paths.
+- Keep telemetry output local during the initial phase. External telemetry export requires explicit Tech Lead approval before activation, including approval of the destination and data to be sent.
 - Preserve module ownership, use of approved public interfaces, and request authorization under [ADR-005](005-module-ownership-and-authorization.md). Preserve database least privilege, agent isolation, synthetic data, enforced filesystem, network, and command limits, and human approval for sensitive operations under [ADR-006](006-database-security-and-agent-isolation.md). Collection grants no additional access to application data, production credentials, or administrative cloud privileges.
 - Keep the required audit trail of agent tasks, commands, modifications, approvals, and validation results free of secrets and customer data. Missing mandatory security evidence or human approval blocks integration regardless of telemetry availability.
 
