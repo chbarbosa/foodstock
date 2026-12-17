@@ -76,5 +76,6 @@ Without explicit human approval, do not commit, push, merge, deploy, provision c
 - [ADR-007 — Request Idempotency](docs/adr/007-request-idempotency.md)
 - [ADR-008 — Transactional Outbox](docs/adr/008-transactional-outbox.md)
 - [ADR-009 — Inventory Business Rules and Decimal Precision](docs/adr/009-inventory-business-rules.md)
+- [ADR-010 — Agentic Observability](docs/adr/010-agentic-observability.md)
 
 See the [architecture overview](docs/architecture.md), the [agentic workflow](docs/agentic-workflow.md) and [API and event contracts](docs/api/) when available.
