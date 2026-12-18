@@ -71,4 +71,27 @@ describe('Restaurant HTTP endpoints', () => {
     await request(app.getHttpServer()).get(path).set('Authorization', managerBearer)
       .expect(500, { code: 'INTERNAL_ERROR', message: 'The request could not be completed.' });
   });
+
+  it.each(['\uD800', '\uDC00', '\uDC00\uD800', 'x\uD800\uDC00\uDC00'])('H01 rejects escaped malformed name %j before persistence', async (name) => {
+    executeAuthorized.mockImplementationOnce(mockRestaurantAuthorization({
+      userId: managerId, restaurantId: restaurantA, permission: 'restaurant:update',
+    }, tx).useValue.executeAuthorized);
+    await request(app.getHttpServer()).patch(path).set('Authorization', managerBearer).type('json')
+      .send(JSON.stringify({ name })).expect(400, invalid);
+    expect(updateManyAndReturn).not.toHaveBeenCalled();
+  });
+
+  it('H01 preserves valid supplementary name', async () => {
+    const name = ' e\u0301\uD83C\uDF4B ';
+    executeAuthorized.mockImplementationOnce(mockRestaurantAuthorization({
+      userId: managerId, restaurantId: restaurantA, permission: 'restaurant:update',
+    }, tx).useValue.executeAuthorized);
+    updateManyAndReturn.mockResolvedValueOnce([{ id: restaurantA, name }]);
+    await request(app.getHttpServer()).patch(path).set('Authorization', managerBearer)
+      .send({ name }).expect(200, { restaurantId: restaurantA, name });
+    expect(updateManyAndReturn).toHaveBeenCalledWith({
+      where: { id: restaurantA }, data: { name }, select: { id: true, name: true },
+    });
+  });
+
 });

@@ -79,4 +79,22 @@ describe('RestaurantService', () => {
   it('fails closed while the Identity authorization provider is absent', () => {
     expect(() => new RestaurantService().get(userId, restaurantId)).toThrow(ServiceUnavailableException);
   });
+
+  it.each(['\uDC00', '\uDC00\uD800', 'x\uD800\uDC00\uDC00'])('U04 rejects malformed name %j after authorization', async (name) => {
+    const { service, execute, updateManyAndReturn } = fixture('restaurant:update');
+    await expect(service.update(userId, restaurantId, { name })).rejects.toBeInstanceOf(BadRequestException);
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(updateManyAndReturn).not.toHaveBeenCalled();
+  });
+
+  it('U04 preserves mixed supplementary and decomposed name', async () => {
+    const { service, updateManyAndReturn } = fixture('restaurant:update');
+    const name = ' e\u0301\uD83C\uDF4B ';
+    updateManyAndReturn.mockResolvedValue([{ id: restaurantId, name }]);
+    await expect(service.update(userId, restaurantId, { name })).resolves.toEqual({ restaurantId, name });
+    expect(updateManyAndReturn).toHaveBeenCalledWith({
+      where: { id: restaurantId }, data: { name }, select: { id: true, name: true },
+    });
+  });
+
 });

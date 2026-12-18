@@ -64,4 +64,20 @@ describe('ingredient input', () => {
     expect(() => validateIdentifier('ABCDEF00-0000-0000-0000-000000000000')).toThrow(BadRequestException);
     expect(() => validateIdentifier('abcdef00-0000-0000-0000-000000000000\n')).toThrow(BadRequestException);
   });
+
+  it.each(['\uD800', '\uDC00', 'x\uD800\uDC00\uDC00'])('U04 rejects malformed names at all Inventory entry points %j', (name) => {
+    expect(() => createIngredientInput({ name, unit: 'KG', minimumStock: '0' })).toThrow(BadRequestException);
+    expect(() => renameIngredientInput({ name })).toThrow(BadRequestException);
+    expect(() => ingredientListInput({ name })).toThrow(BadRequestException);
+  });
+
+  it('U04 preserves supplementary names at all Inventory entry points', () => {
+    const name = ' e\u0301\uD83C\uDF4B ';
+    expect(createIngredientInput({ name, unit: 'KG', minimumStock: '0.012' }))
+      .toEqual({ name, unit: 'KG', minimumStock: '0.012' });
+    expect(renameIngredientInput({ name })).toEqual({ name });
+    expect(ingredientListInput({ name }).name).toBe(name);
+    expect(ingredientListInput({}).name).toBeUndefined();
+  });
+
 });
