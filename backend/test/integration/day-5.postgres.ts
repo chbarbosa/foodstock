@@ -205,4 +205,153 @@ describe('Day 5 full application against dedicated PostgreSQL', () => {
     expect(page).toMatchObject({ content: [renamed], totalElements: 1 });
     await http().get(`${b}/ingredients/${created.ingredientId}`).set('Authorization', managerBearer).expect(404, notFound);
   });
+
+  it('P01/P02/P03/S01 validates Unicode through the real application and committed database', async () => {
+    const password = process.env.FOODSTOCK_IDENTITY_TEST_PASSWORD;
+    if (!password) throw new Error('Set the synthetic manager fixture password.');
+    const signedIn = await http().post('/auth/token')
+      .send({ email: 'manager@example.invalid', password }).expect(200);
+    const bearer = 'Bearer ' + signedIn.body.accessToken;
+    const collection = a + '/ingredients';
+    const prefix = 'F06 ' + randomUUID();
+    const fragment = prefix + ' \uD83C\uDF4B%_\\';
+    const oldName = prefix + ' OLD \uD83C\uDF4B e\u0301';
+    const name = fragment + ' e\u0301 ';
+    const restaurantName = ' '.concat('\uD83C\uDF4B'.repeat(118), 'x');
+    const invalid = { code: 'VALIDATION_ERROR', message: 'The request is invalid.' };
+    const original = (await http().get(a).set('Authorization', bearer).expect(200)).body;
+
+    const database = new Client({ connectionString: dedicatedDatabaseUrl(), connectionTimeoutMillis: 2_000 });
+    const snapshot = async (ingredientId: string, tenant = restaurantA) => {
+      await database.query('BEGIN READ ONLY');
+      try {
+        await database.query("SELECT pg_catalog.set_config('app.user_id', $1, true)", [manager]);
+        await database.query("SELECT pg_catalog.set_config('app.restaurant_id', $1, true)", [tenant]);
+        const restaurant = await database.query('SELECT name FROM public.restaurants WHERE id = $1', [tenant]);
+        const ingredient = await database.query(
+          'SELECT name, unit, quantity::text, minimum_stock::text FROM public.ingredients WHERE id = $1', [ingredientId],
+        );
+        const counts = await database.query(
+          'SELECT (SELECT count(*) FROM public.ingredients) AS ingredients, ' +
+          '(SELECT count(*) FROM public.stock_movements) AS movements, ' +
+          '(SELECT count(*) FROM public.outbox_events) AS events, ' +
+          '(SELECT count(*) FROM public.notifications) AS notifications',
+        );
+        return { restaurant: restaurant.rows, ingredient: ingredient.rows, counts: counts.rows };
+      } finally {
+        await database.query('ROLLBACK');
+      }
+    };
+    const create = async (path: string, value: string) => {
+      const response = await http().post(path).set('Authorization', bearer)
+        .send({ name: value, unit: 'KG', minimumStock: '0.012' }).expect(201);
+      expect(response.body).toMatchObject({ name: value, unit: 'KG', minimumStock: '0.012', quantity: '0.000' });
+      return response.body;
+    };
+
+    await database.connect();
+    try {
+      const initial = await snapshot(randomUUID());
+      const created = await create(collection, oldName);
+      const path = collection + '/' + created.ingredientId;
+      await http().get(path).set('Authorization', bearer).expect(200, created);
+      const before = await snapshot(created.ingredientId);
+      expect(before.counts).toEqual([{
+        ...initial.counts[0], ingredients: String(Number(initial.counts[0].ingredients) + 1),
+      }]);
+      expect(before.ingredient).toEqual([{ name: oldName, unit: 'KG', quantity: '0.000', minimum_stock: '0.012' }]);
+
+      await http().patch(a).set('Authorization', bearer).send({ name: restaurantName })
+        .expect(200, { restaurantId: restaurantA, name: restaurantName });
+      await http().get(a).set('Authorization', bearer).expect(200, { restaurantId: restaurantA, name: restaurantName });
+      const renamed = { ...created, name };
+      await http().patch(path).set('Authorization', bearer).send({ name }).expect(200, renamed);
+      await http().get(path).set('Authorization', bearer).expect(200, renamed);
+      const afterRename = await snapshot(created.ingredientId);
+      expect(afterRename.restaurant).toEqual([{ name: restaurantName }]);
+      expect(afterRename.ingredient).toEqual([{ ...before.ingredient[0], name }]);
+      expect(afterRename.counts).toEqual(before.counts);
+
+      const matching = await create(collection, fragment + ' second');
+      await create(collection, prefix + ' \uD83C\uDF4Babc');
+      // Seed a synthetic foreign control row using the dedicated test runtime role.
+      // The application's manager has read-only access to B and cannot create it by HTTP.
+      await database.query('BEGIN');
+      try {
+        await database.query("SELECT pg_catalog.set_config('app.user_id', $1, true)", [employee]);
+        await database.query("SELECT pg_catalog.set_config('app.restaurant_id', $1, true)", [restaurantB]);
+        await database.query(
+          "INSERT INTO public.ingredients (restaurant_id, name, unit, minimum_stock) VALUES ($1, $2, 'KG', 0)",
+          [restaurantB, fragment + ' foreign'],
+        );
+        await database.query('COMMIT');
+      } catch (error) {
+        await database.query('ROLLBACK');
+        throw error;
+      }
+      const list = (page: number) => http().get(collection).set('Authorization', bearer)
+        .query({ name: fragment.toUpperCase(), size: 1, page }).expect(200);
+      const first = (await list(0)).body;
+      const second = (await list(1)).body;
+      expect(first).toMatchObject({ page: 0, size: 1, totalElements: 2, totalPages: 2 });
+      expect(second).toMatchObject({ page: 1, size: 1, totalElements: 2, totalPages: 2 });
+      expect([...first.content, ...second.content]).toEqual(expect.arrayContaining([renamed, matching]));
+      expect([...first.content, ...second.content]).toHaveLength(2);
+      expect((await list(2)).body).toEqual({ content: [], page: 2, size: 1, totalElements: 2, totalPages: 2 });
+      expect((await http().get(collection).set('Authorization', bearer)
+        .query({ name: oldName }).expect(200)).body.totalElements).toBe(0);
+
+      const beforeInvalid = await snapshot(created.ingredientId);
+      const beforeDeniedB = await snapshot(ingredientB, restaurantB);
+      for (const malformed of ['\uD800', '\uDC00', '\uDC00\uD800', 'x\uD800\uDC00\uDC00']) {
+        const body = JSON.stringify({ name: malformed });
+        await http().patch(a).set('Authorization', bearer).type('json').send(body).expect(400, invalid);
+        await http().patch(path).set('Authorization', bearer).type('json').send(body).expect(400, invalid);
+        await http().post(collection).set('Authorization', bearer).type('json')
+          .send(JSON.stringify({ name: malformed, unit: 'KG', minimumStock: '0' })).expect(400, invalid);
+      }
+      const malformedBody = JSON.stringify({ name: '\uD800' });
+      const malformedCreate = JSON.stringify({ name: '\uD800', unit: 'KG', minimumStock: '0' });
+      const unauthenticated = { code: 'UNAUTHENTICATED', message: 'Authentication required.' };
+      for (const token of ['', 'Bearer invalid']) {
+        await http().patch(a).set('Authorization', token).type('json').send(malformedBody)
+          .expect('WWW-Authenticate', 'Bearer').expect(401, unauthenticated);
+        await http().patch(path).set('Authorization', token).type('json').send(malformedBody)
+          .expect('WWW-Authenticate', 'Bearer').expect(401, unauthenticated);
+        await http().post(collection).set('Authorization', token).type('json').send(malformedCreate)
+          .expect('WWW-Authenticate', 'Bearer').expect(401, unauthenticated);
+      }
+      const missing = '/restaurants/' + randomUUID();
+      const deniedCases = [
+        { restaurant: a, ingredient: created.ingredientId, token: employeeBearer },
+        { restaurant: b, ingredient: ingredientB, token: employeeBearer },
+        { restaurant: missing, ingredient: randomUUID(), token: bearer },
+      ];
+      for (const denied of deniedCases) {
+        for (const value of ['\uD800', 'valid denied name']) {
+          await http().patch(denied.restaurant).set('Authorization', denied.token)
+            .type('json').send(JSON.stringify({ name: value })).expect(404, notFound);
+          await http().post(denied.restaurant + '/ingredients').set('Authorization', denied.token)
+            .type('json').send(JSON.stringify({ name: value, unit: 'KG', minimumStock: '0' })).expect(404, notFound);
+          await http().patch(denied.restaurant + '/ingredients/' + denied.ingredient).set('Authorization', denied.token)
+            .type('json').send(JSON.stringify({ name: value })).expect(404, notFound);
+        }
+      }
+      for (const restaurant of [a, missing]) {
+        await http().get(restaurant + '/ingredients').set('Authorization', employeeBearer)
+          .query({ name: '\0' }).expect(404, notFound);
+      }
+      expect(await snapshot(created.ingredientId)).toEqual(beforeInvalid);
+      expect(await snapshot(ingredientB, restaurantB)).toEqual(beforeDeniedB);
+      await http().get(path).set('Authorization', bearer).expect(200, renamed);
+      await http().get(a).set('Authorization', bearer).expect(200, { restaurantId: restaurantA, name: restaurantName });
+    } finally {
+      try {
+        await http().patch(a).set('Authorization', bearer).send({ name: original.name }).expect(200, original);
+      } finally {
+        await database.end();
+      }
+    }
+  }, 30_000);
+
 });

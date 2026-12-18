@@ -145,4 +145,43 @@ describe('Inventory HTTP with fixture authorization', () => {
       .expect(500, { code: 'INTERNAL_ERROR', message: 'The request could not be completed.' });
     expect(log).toHaveBeenNthCalledWith(2, { message: 'Unexpected inventory HTTP 500', prismaCode: 'P2010', sqlState: '42501' });
   });
+
+  it.each(['\uD800', '\uDC00', '\uDC00\uD800', 'x\uD800\uDC00\uDC00'])('H01 rejects escaped malformed name %j before database operations', async (name) => {
+    const invalid = { code: 'VALIDATION_ERROR', message: 'The request is invalid.' };
+    await request(app.getHttpServer()).post(path).set(...bearer).type('json')
+      .send(JSON.stringify({ name, unit: 'KG', minimumStock: '0' })).expect(400, invalid);
+    await request(app.getHttpServer()).patch(path + '/' + ingredientId).set(...bearer).type('json')
+      .send(JSON.stringify({ name })).expect(400, invalid);
+    expect(tx.$queryRaw).not.toHaveBeenCalled();
+    expect(tx.ingredient.updateManyAndReturn).not.toHaveBeenCalled();
+  });
+
+  it('H01 preserves valid supplementary names on create and rename', async () => {
+    const name = ' e\u0301\uD83C\uDF4B ';
+    tx.$queryRaw.mockResolvedValueOnce([{ ...row, name }]);
+    tx.ingredient.updateManyAndReturn.mockResolvedValueOnce([{ ...row, name }]);
+    const expected = { ingredientId, restaurantId, name, unit: 'KG', minimumStock: '999999999999.999', quantity: '0.000' };
+    await request(app.getHttpServer()).post(path).set(...bearer).send({
+      name, unit: 'KG', minimumStock: '999999999999.999',
+    }).expect(201, expected);
+    await request(app.getHttpServer()).patch(path + '/' + ingredientId).set(...bearer)
+      .send({ name }).expect(200, expected);
+    expect(tx.$queryRaw).toHaveBeenCalledWith(expect.any(Array), restaurantId, name, 'KG', '999999999999.999');
+    expect(tx.ingredient.updateManyAndReturn).toHaveBeenCalledWith({
+      where: { restaurantId, id: ingredientId }, data: { name },
+    });
+  });
+
+  it('H02 preserves supplementary filter and rejects invalid decoded names', async () => {
+    const name = '\uD83C\uDF4B';
+    const invalid = { code: 'VALIDATION_ERROR', message: 'The request is invalid.' };
+    await request(app.getHttpServer()).get(path + '?name=' + encodeURIComponent(name)).set(...bearer).expect(200);
+    expect(tx.$queryRaw).toHaveBeenCalledWith(expect.any(Array), name, null, restaurantId, false, false, 20, 0n);
+    tx.$queryRaw.mockClear();
+    for (const bad of ['x\0', ' ', 'x'.repeat(121)]) {
+      await request(app.getHttpServer()).get(path + '?name=' + encodeURIComponent(bad)).set(...bearer).expect(400, invalid);
+    }
+    expect(tx.$queryRaw).not.toHaveBeenCalled();
+  });
+
 });

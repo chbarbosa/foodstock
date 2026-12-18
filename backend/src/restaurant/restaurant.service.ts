@@ -4,6 +4,7 @@ import {
 import type { Prisma } from '../generated/prisma/client';
 import { RESTAURANT_AUTHORIZATION } from '../shared/authorization';
 import type { Permission, RestaurantAuthorization } from '../shared/authorization';
+import { validateDisplayName } from '../shared/display-name';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![\s\S])/;
 
@@ -58,11 +59,7 @@ export class RestaurantService {
     }
 
     const { name } = body as { name: unknown };
-    if (typeof name !== 'string' || !/\S/.test(name) || [...name].length > 120 ||
-        /[\uD800-\uDFFF]/u.test(name) || name.includes('\u0000')) {
-      throw new BadRequestException();
-    }
-    return name;
+    return validateDisplayName(name);
   }
 
   private toResponse(restaurant: { id: string; name: string } | null | undefined) {

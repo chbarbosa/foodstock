@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { InventoryUnit } from '../generated/prisma/enums';
+import { validateDisplayName } from '../shared/display-name';
 
 const identifier = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![\s\S])/;
 const decimal = /^(0|[1-9][0-9]{0,11})(\.[0-9]{1,3})?(?![\s\S])/;
@@ -12,18 +13,6 @@ export function isIdentifier(value: unknown): value is string {
 
 export function validateIdentifier(value: string): void {
   if (!isIdentifier(value)) throw new BadRequestException();
-}
-
-function displayName(value: unknown): string {
-  if (
-    typeof value !== 'string' ||
-    !/\S/u.test(value) ||
-    value.includes('\0') ||
-    [...value].length > 120
-  ) {
-    throw new BadRequestException();
-  }
-  return value;
 }
 
 function fields(value: unknown, expected: readonly string[]): Record<string, unknown> {
@@ -42,11 +31,11 @@ export function createIngredientInput(body: unknown) {
   if (typeof minimumStock !== 'string' || !decimal.test(minimumStock)) {
     throw new BadRequestException();
   }
-  return { name: displayName(name), unit: unit as InventoryUnit, minimumStock };
+  return { name: validateDisplayName(name), unit: unit as InventoryUnit, minimumStock };
 }
 
 export function renameIngredientInput(body: unknown) {
-  return { name: displayName(fields(body, ['name']).name) };
+  return { name: validateDisplayName(fields(body, ['name']).name) };
 }
 
 function pageInteger(value: unknown, fallback: number, min: number, max: number): number {
@@ -69,7 +58,7 @@ export function ingredientListInput(query: Record<string, unknown>) {
   return {
     page: pageInteger(page, 0, 0, Number.MAX_SAFE_INTEGER),
     size: pageInteger(size, 20, 1, 50),
-    name: name === undefined ? undefined : displayName(name),
+    name: name === undefined ? undefined : validateDisplayName(name),
     lowStock: lowStock === undefined ? undefined : lowStock === 'true',
     direction: direction ?? 'asc',
   };

@@ -144,4 +144,16 @@ describe('Restaurant module with assigned PostgreSQL', () => {
     });
     await http.get(path).set('Authorization', managerBearer).expect(200, original.body);
   });
+
+  it('P03 rejects a lone surrogate and clears both transaction contexts after rollback', async () => {
+    const path = '/restaurants/' + restaurantA;
+    const http = request(app.getHttpServer());
+    const original = (await http.get(path).set('Authorization', managerBearer).expect(200)).body;
+    await http.patch(path).set('Authorization', managerBearer).type('json')
+      .send(JSON.stringify({ name: '\uD800' }))
+      .expect(400, { code: 'VALIDATION_ERROR', message: 'The request is invalid.' });
+    await expectClearedContext();
+    await http.get(path).set('Authorization', managerBearer).expect(200, original);
+  });
+
 });
