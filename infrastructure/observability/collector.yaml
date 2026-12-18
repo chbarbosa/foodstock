@@ -1,0 +1,95 @@
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  filter/allowlist_v1:
+    error_mode: propagate
+    metric_conditions:
+      - metric.aggregation_temporality != AGGREGATION_TEMPORALITY_DELTA
+      - >-
+        not (
+          (metric.name == "codex.tool.call" and metric.type == METRIC_DATA_TYPE_SUM
+            and metric.is_monotonic == true and metric.unit == "") or
+          (metric.name == "codex.turn.token_usage" and metric.type == METRIC_DATA_TYPE_HISTOGRAM
+            and metric.unit == "") or
+          ((metric.name == "codex.turn.e2e_duration_ms" or metric.name == "codex.tool.call.duration_ms")
+            and metric.type == METRIC_DATA_TYPE_HISTOGRAM and metric.unit == "ms")
+        )
+      - Len(datapoint.exemplars) > 0
+      - datapoint.flags != 0
+      - datapoint.start_time_unix_nano <= 0 or datapoint.time_unix_nano <= datapoint.start_time_unix_nano
+      - >-
+        metric.name == "codex.turn.token_usage" and
+        not (IsString(datapoint.attributes["token_type"]) and
+          IsMatch(datapoint.attributes["token_type"],
+            "^(total|input|cached_input|cache_write_input|output|reasoning_output)$"))
+
+  transform/allowlist_v1:
+    error_mode: propagate
+    metric_statements:
+      - keep_keys(resource.attributes, ["env", "service.version"])
+      - delete_key(resource.attributes, "env") where not (resource.attributes["env"] == "foodstock-obs")
+      - delete_key(resource.attributes, "service.version") where not (resource.attributes["service.version"] == "0.177.4")
+      - set(resource.schema_url, "")
+      - delete_matching_keys(scope.attributes, "(?s).*")
+      - set(scope.name, "codex")
+      - set(scope.version, "")
+      - set(scope.schema_url, "")
+      - delete_matching_keys(metric.metadata, "(?s).*")
+      - set(metric.description, "")
+      - keep_keys(datapoint.attributes, ["token_type"]) where metric.name == "codex.turn.token_usage"
+      - delete_matching_keys(datapoint.attributes, "(?s).*") where metric.name != "codex.turn.token_usage"
+
+  transform/aggregate_v1:
+    error_mode: propagate
+    metric_statements:
+      - context: metric
+        statements:
+          - aggregate_on_attributes("sum")
+      - context: datapoint
+        statements:
+          # The allowlist has already cleared incoming metadata and validated token types.
+          - set(metric.metadata[datapoint.attributes["token_type"]], true) where metric.name == "codex.turn.token_usage"
+
+  filter/collisions_v1:
+    error_mode: propagate
+    metric_conditions:
+      # Multiple remaining points for a stream have incompatible windows or histogram layouts.
+      - metric.name != "codex.turn.token_usage" and Len(metric.data_points) > 1
+      - metric.name == "codex.turn.token_usage" and Len(metric.data_points) != Len(metric.metadata)
+
+  transform/clear_metric_metadata_v1:
+    error_mode: propagate
+    metric_statements:
+      - delete_matching_keys(metric.metadata, "(?s).*")
+
+  filter/empty_metric_metadata_v1:
+    error_mode: propagate
+    metric_conditions:
+      - Len(metric.metadata) != 0
+
+exporters:
+  debug/local:
+    verbosity: detailed
+    use_internal_logger: false
+    output_paths: [stdout]
+    sampling_initial: 100
+    sampling_thereafter: 1
+    sending_queue:
+      enabled: false
+
+service:
+  telemetry:
+    logs:
+      output_paths: [/dev/null]
+      error_output_paths: [/dev/null]
+    metrics:
+      level: none
+  pipelines:
+    metrics:
+      receivers: [otlp]
+      processors: [filter/allowlist_v1, transform/allowlist_v1, transform/aggregate_v1, filter/collisions_v1, transform/clear_metric_metadata_v1, filter/empty_metric_metadata_v1]
+      exporters: [debug/local]
