@@ -1,6 +1,6 @@
 # FoodStock client
 
-The Flutter client targets web. See the [repository README](../README.md) for SDK versions and validation commands.
+The Flutter client targets web and remains the implemented client during migration to React, TypeScript and Vite. See [ADR-011](../docs/adr/011-frontend-cloud-baseline.md) and the [repository README](../README.md) for SDK versions and validation commands. Retain this client and its unit, widget and browser validation until equivalent React behavior and security coverage, the quality-gate transition and retirement have human approval.
 
 Sign in with an existing account to see the IDs returned by Identity's restaurant membership endpoint. The browser holds the access token in memory for the current session. Signing out, expiry or reloading the page returns the client to sign-in.
 
