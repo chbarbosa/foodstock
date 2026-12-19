@@ -10,14 +10,14 @@ FoodStock is a multi-tenant restaurant inventory SaaS prototype and a Human-Led 
 
 - **Identity and restaurants.** The API supports email-and-password sign-in, JWT authentication on protected routes, and discovery of the signed-in user's restaurant memberships. Authorized users can read restaurant details or change the restaurant name. Local validation uses synthetic users, restaurants and memberships with a `MANAGER` or `EMPLOYEE` role per membership.
 - **Ingredients and stock reads.** The API supports ingredient creation at zero stock without a low-stock event, detail and stock reads, and name-only updates. Ingredient lists support pagination, name and low-stock filters, and sorting by name.
-- **Flutter web client.** The client signs in and displays restaurant membership IDs. See the client README for running the web app and Identity API on the same origin. [Flutter client](frontend/README.md)
+- **Flutter web client (transitional).** The client signs in and displays restaurant membership IDs. See the client README for running the web app and Identity API on the same origin. [Flutter client](frontend/README.md)
 - **Local infrastructure and CI.** The repository includes an API health route, a PostgreSQL schema with Prisma migrations, a Docker Compose smoke test and a GitHub Actions gate that runs the backend and PostgreSQL checks described below.
 
 Invalid sign-in credentials return HTTP 400. Protected routes return HTTP 401 with a Bearer challenge when JWT authentication fails. [Authentication acceptance criteria](docs/api/acceptance-criteria.md#authentication)
 
 ### Planned MVP functionality
 
-The OpenAPI contract defines the target of 12 REST operations and nine permissions. Remaining API work includes stock receipts and withdrawals, paginated movement history, separate minimum-stock updates, and paginated low-stock notification history. Low-stock event dispatch and notification processing are also planned. The Flutter client is planned to grow beyond sign-in and membership discovery to support restaurant, inventory and notification workflows. [OpenAPI contract](docs/api/openapi.yaml)
+The OpenAPI contract defines the target of 12 REST operations and nine permissions. Remaining API work includes stock receipts and withdrawals, paginated movement history, separate minimum-stock updates, and paginated low-stock notification history. Low-stock event dispatch and notification processing are also planned. The React client will first reproduce existing sign-in, membership discovery and session behavior, then support the planned restaurant, inventory and notification workflows. [OpenAPI contract](docs/api/openapi.yaml)
 
 Public signup, credential recovery, restaurant provisioning, invitations, role assignment and membership management are outside the demonstration scope.
 
@@ -26,11 +26,14 @@ Public signup, credential recovery, restaurant provisioning, invitations, role a
 | Area | Approved technology |
 | --- | --- |
 | Backend and API | NestJS, TypeScript and OpenAPI |
-| Client | Flutter and Dart |
+| Client | React, TypeScript and Vite |
 | Data | PostgreSQL and Prisma |
-| Testing | Jest and Supertest for the backend, Flutter Test and `integration_test` for the client |
-| Infrastructure and delivery | Docker Compose, GitHub Actions and Google Cloud Run |
+| Testing | Jest and Supertest for the backend, Vitest, React Testing Library and Playwright for the client |
+| Infrastructure and delivery | Docker Compose, AWS, Terraform, LocalStack (subject to validation) and GitHub Actions |
+| Observability | OpenTelemetry |
 | Agent work | Codex |
+
+The target direction is recorded in [ADR-011](docs/adr/011-frontend-cloud-baseline.md). React and local AWS tooling are planned. Existing Flutter validation and real PostgreSQL checks continue through migration. Detailed AWS service selection, dependency versions and emulator support require separate review. Terraform and LocalStack setup and validation instructions will be added in Issue #51.
 
 ## Local setup and validation
 
@@ -56,7 +59,7 @@ Copy the template on first setup. The health route and schema validation run wit
 curl.exe --fail http://127.0.0.1:3000/health
 ```
 
-### Flutter client
+### Flutter client (transitional)
 
 ```powershell
 Set-Location frontend
@@ -66,6 +69,8 @@ flutter test --no-pub
 flutter build web --no-pub
 flutter run -d web-server --web-hostname 127.0.0.1
 ```
+
+Continue these checks until React behavioral and security parity, equivalent coverage, the quality-gate transition and Flutter retirement are approved. React setup and test commands will be added with the React foundation.
 
 For the browser integration smoke test, start a ChromeDriver version that matches your installed Chrome in a separate terminal, then run the Flutter driver from `frontend`. [Flutter integration-test instructions](https://docs.flutter.dev/testing/integration-tests)
 
@@ -192,8 +197,9 @@ flowchart LR
 ## Roadmap
 
 - Complete the planned inventory and notification workflows and validate concurrency, rollback, idempotency and tenant isolation against PostgreSQL.
-- Extend the Flutter client through the remaining restaurant and inventory workflows.
-- Verify required GitHub checks on `main` and prepare the backend for deployment to Google Cloud Run.
+- Establish the React frontend foundation, migrate the existing Flutter journeys with verified behavioral and security parity, and obtain approval before retiring Flutter.
+- Design AWS deployment, establish Terraform and validated local emulation, and adapt CI/CD while preserving the required PostgreSQL security gate. [Migration roadmap (Epic #45)](https://github.com/chbarbosa/foodstock/issues/45)
+- Extend the React client through the remaining restaurant, inventory and notification workflows.
 
 ## License
 

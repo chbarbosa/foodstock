@@ -41,7 +41,7 @@ Authorization failures reject `executeAuthorized` before invoking the callback, 
 
 Register [`mockRestaurantAuthorization`](../../backend/test/support/authorization.mock.ts) in a Nest testing module with a synthetic grant and a fixture transaction client. It invokes the callback only for the exact grant and otherwise rejects with the generic 404. Real PostgreSQL tests with the production authorization provider are required to verify RLS and transaction behavior.
 
-`GET /me/restaurant-memberships` uses the JWT subject alone. Identity reads the subject's current active memberships under self-only RLS, excludes revoked memberships, and returns each restaurant ID and its assigned role's effective permissions. Discovery carries no validated tenant context. Flutter may use the result for navigation. Every protected request still requires a fresh server-side authorization check and denies access by default. Restaurant details require `restaurant:read`.
+`GET /me/restaurant-memberships` uses the JWT subject alone. Identity reads the subject's current active memberships under self-only RLS, excludes revoked memberships, and returns each restaurant ID and its assigned role's effective permissions. Discovery carries no validated tenant context. The client may use the result for navigation. Every protected request still requires a fresh server-side authorization check and denies access by default. Restaurant details require `restaurant:read`.
 
 ## Approved MVP permissions
 

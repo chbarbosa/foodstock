@@ -75,7 +75,7 @@ paths:
       description: Identity queries current active memberships for the authenticated JWT subject only.
         Each item contains the restaurant ID and the effective permissions of its assigned role. Revoked
         memberships are excluded. An empty list is a successful result. Discovery conveys no tenant context or permission
-        to access restaurant resources. Flutter may use discovery for navigation. Every protected request
+        to access restaurant resources. The client may use discovery for navigation. Every protected request
         still requires current server-side authorization and denies access by default.
       responses:
         '200':
@@ -356,7 +356,7 @@ paths:
 
 
         If the waiting deadline expires, return retryable HTTP 503 IDEMPOTENCY_WAIT_TIMEOUT. Include Retry-After
-        when an appropriate retry interval can be provided. Flutter persists the pending key and associated
+        when an appropriate retry interval can be provided. The client persists the pending key and associated
         payload across application restarts and reuses them for the same logical operation after this
         response or an interrupted connection.
 
@@ -537,7 +537,7 @@ components:
       name: Idempotency-Key
       in: header
       required: true
-      description: Supply one client-generated lowercase UUID per new movement. Flutter persists the pending
+      description: Supply one client-generated lowercase UUID per new movement. The client persists the pending
         key and associated payload across application restarts. Reuse the same key and payload for retries
         of the same logical operation, including after a retryable 503 or an interrupted connection. Reject
         missing, malformed or repeated header values.
