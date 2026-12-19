@@ -2,9 +2,11 @@
 
 Status: Accepted
 
+Client terminology follows [ADR-011](011-frontend-cloud-baseline.md).
+
 ## Decision
 
-- Flutter generates a unique idempotency key for each new inventory movement operation. Retries of that operation reuse the original key.
+- The client generates a unique idempotency key for each new inventory movement operation. Retries of that operation reuse the original key.
 - Persist idempotency records in PostgreSQL. Enforce uniqueness across restaurant, authenticated user and idempotency key.
 - Detect reuse of a key with a different operation payload and return HTTP 409.
 - Verify authorization before replaying a stored result. Replay of a successful operation returns its original result without repeating business effects. See [ADR-005](005-module-ownership-and-authorization.md).
@@ -23,7 +25,7 @@ Status: Accepted
 
 ## Open implementation questions
 
-- How will the API carry and validate the key, and how will Flutter preserve it across retries?
+- How will the API carry and validate the key, and how will the client preserve it across retries?
 - How will the system compare operation payloads, including equivalent decimal representations?
 - How will concurrent requests behave while the first transaction is unresolved?
 - Which parts of the successful response will be stored and replayed, and how will failed operations affect key reuse?

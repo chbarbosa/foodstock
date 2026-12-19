@@ -26,8 +26,9 @@ FoodStock is a multi-tenant SaaS for restaurant inventory management and an AI-f
 
 ## Stack and architecture
 
-- Use NestJS and TypeScript, Flutter and Dart, PostgreSQL and Prisma, and OpenAPI. Use Jest and Supertest for backend tests and Flutter Test and `integration_test` for frontend tests.
-- Use Docker Compose for local infrastructure. Target Google Cloud Platform and Cloud Run for the backend, GitHub Actions for CI/CD and Codex for agent work.
+- Use NestJS and TypeScript, React and TypeScript with Vite, PostgreSQL and Prisma, and OpenAPI. Use Jest and Supertest for backend tests and Vitest, React Testing Library and Playwright for frontend tests. Prefer a simple React SPA with local React state and shared session management. Additional state-management frameworks or Next.js require a justified architectural decision.
+- Use Docker Compose and real PostgreSQL for local infrastructure. Target AWS with Terraform and evaluate LocalStack for local AWS emulation, subject to approved service coverage and licensing. Use GitHub Actions for CI/CD, OpenTelemetry for observability under ADR-010, and Codex for agent work. Detailed AWS service choices and tool versions require separate approval. Keep local and real AWS credentials, endpoints and Terraform state isolated.
+- During migration, keep the existing Flutter/Dart client and validation until React behavioral and security parity, equivalent coverage, quality gates and retirement have human approval. Preserve pending movement keys and payloads across restarts and keep bearer tokens in memory. See ADR-011.
 - Obtain technical lead approval before installing technologies outside the approved stack. Stack approval does not authorize dependency installation during documentation-only tasks.
 - Use a modular monolith with Identity, Restaurant, Inventory and Notification. Use approved public interfaces and domain events across boundaries. Never access another module's internal repositories. Microservices require a new approved ADR.
 
@@ -46,7 +47,7 @@ FoodStock is a multi-tenant SaaS for restaurant inventory management and an AI-f
 
 ## Validation and reporting
 
-- Add automated tests for every new business rule. Required coverage includes unit, integration, REST API, Flutter unit and widget, cross-tenant security, concurrent withdrawals, rollback, idempotency, domain events and notifications. Follow the test cases in the ADRs.
+- Add automated tests for every new business rule. Required coverage includes unit, integration, REST API, frontend unit, component and browser (including retained Flutter unit, widget and integration scenarios during migration), cross-tenant security, concurrent withdrawals, rollback, idempotency, domain events and notifications. Follow the test cases in the ADRs.
 - Run database security and concurrency tests against real PostgreSQL. Use production-equivalent runtime privileges for security tests and independent connections for concurrency tests. Never weaken security controls or security tests to make an implementation pass. Disabling, skipping or weakening failing tests and changing security policies or mandatory security tests require explicit human approval.
 - Human approval requires satisfied acceptance criteria, successful relevant builds, tests and static analysis, respected module boundaries, satisfied security requirements and updated documentation where needed. Mandatory CI/CD checks must block merges and deployments that violate these requirements.
 - Report the implementation summary, files changed, checks run and results, architectural and security concerns, assumptions and limitations, and remaining work. Claim success only for checks that ran successfully.
@@ -77,5 +78,6 @@ Without explicit human approval, do not commit, push, merge, deploy, provision c
 - [ADR-008 — Transactional Outbox](docs/adr/008-transactional-outbox.md)
 - [ADR-009 — Inventory Business Rules and Decimal Precision](docs/adr/009-inventory-business-rules.md)
 - [ADR-010 — Agentic Observability](docs/adr/010-agentic-observability.md)
+- [ADR-011 — Frontend and Cloud Technology Baseline](docs/adr/011-frontend-cloud-baseline.md)
 
 See the [architecture overview](docs/architecture.md), the [agentic workflow](docs/agentic-workflow.md) and [API and event contracts](docs/api/) when available.

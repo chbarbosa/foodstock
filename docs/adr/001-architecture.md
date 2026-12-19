@@ -10,7 +10,7 @@ FoodStock spans several restaurant inventory domains. Human contributors and AI 
 
 - Build a modular monolith using NestJS and TypeScript. Organize modules around business domains.
 - Start with Identity, Restaurant, Inventory, and Notification.
-- Deploy the backend initially as a single application targeting Cloud Run on Google Cloud Platform. Support horizontal scaling of the entire backend.
+- Deploy the backend initially as a single application targeting AWS. Support horizontal scaling of the entire backend. The previous Cloud Run on Google Cloud Platform target is superseded by [ADR-011](011-frontend-cloud-baseline.md). Detailed AWS service selection remains subject to design approval.
 
 ## Rationale
 

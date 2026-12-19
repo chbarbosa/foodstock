@@ -2,9 +2,11 @@
 
 Status: Accepted
 
+Deployment terminology follows [ADR-011](011-frontend-cloud-baseline.md).
+
 ## Context
 
-Requests may withdraw stock from the same inventory record concurrently, including from different Cloud Run instances. Successful movements need corresponding history, and Notification needs to know when stock enters the low-stock state.
+Requests may withdraw stock from the same inventory record concurrently, including from different backend instances. Successful movements need corresponding history, and Notification needs to know when stock enters the low-stock state.
 
 ## Decision
 
@@ -22,13 +24,13 @@ PostgreSQL evaluates and applies the conditional withdrawal where concurrent req
 
 ## Alternatives considered
 
-- **Application-level synchronization.** Synchronization within one backend instance cannot guarantee consistency across multiple Cloud Run instances.
+- **Application-level synchronization.** Synchronization within one backend instance cannot guarantee consistency across multiple backend instances.
 - **Pessimistic locking.** Explicitly locking rows before checking and updating stock can serialize withdrawals and adds lock management and contention.
 - **Optimistic locking.** Version checks detect conflicting writes and require handling version conflicts separately from insufficient stock.
 
 ## Mandatory constraints
 
-- Do not rely on application-level synchronization for inventory consistency across Cloud Run instances.
+- Do not rely on application-level synchronization for inventory consistency across backend instances.
 - Do not disclose information about unauthorized resources. Apply [ADR-003](003-multi-tenancy.md) and [ADR-006](006-database-security-and-agent-isolation.md).
 - Run concurrency tests against real PostgreSQL using independent database connections.
 
