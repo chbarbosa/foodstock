@@ -33,7 +33,7 @@ Public signup, credential recovery, restaurant provisioning, invitations, role a
 | Observability | OpenTelemetry |
 | Agent work | Codex |
 
-The target direction is recorded in [ADR-011](docs/adr/011-frontend-cloud-baseline.md). React and local AWS tooling are planned. Existing Flutter validation and real PostgreSQL checks continue through migration. Detailed AWS service selection, dependency versions and emulator support require separate review. Terraform and LocalStack setup and validation instructions will be added in Issue #51.
+The target direction is recorded in [ADR-011](docs/adr/011-frontend-cloud-baseline.md). The React web foundation is available under `web/`, and its business workflows and local AWS tooling are planned. Existing Flutter validation and real PostgreSQL checks continue through migration. Detailed AWS service selection, dependency versions and emulator support require separate review. Terraform and LocalStack setup and validation instructions will be added in Issue #51.
 
 ## Local setup and validation
 
@@ -70,7 +70,7 @@ flutter build web --no-pub
 flutter run -d web-server --web-hostname 127.0.0.1
 ```
 
-Continue these checks until React behavioral and security parity, equivalent coverage, the quality-gate transition and Flutter retirement are approved. React setup and test commands will be added with the React foundation.
+Continue these checks until React behavioral and security parity, equivalent coverage, the quality-gate transition and Flutter retirement are approved.
 
 For the browser integration smoke test, start a ChromeDriver version that matches your installed Chrome in a separate terminal, then run the Flutter driver from `frontend`. [Flutter integration-test instructions](https://docs.flutter.dev/testing/integration-tests)
 
@@ -81,6 +81,24 @@ chromedriver --port=4444
 ```powershell
 flutter drive --no-pub -d web-server --driver=test_driver/integration_test.dart --target=integration_test/app_test.dart
 ```
+
+### React web foundation
+
+The standalone React client is under [web/](web/). Use Node.js 24.24.0 LTS and npm 11.21.3 for its reproducible setup.
+
+```powershell
+Set-Location web
+npm.cmd ci
+npm.cmd run lint
+npm.cmd run typecheck
+npm.cmd test
+npm.cmd run build
+npm.cmd exec -- playwright install chromium
+npm.cmd run test:e2e
+npm.cmd run dev
+```
+
+See the [React client README](web/README.md) for same-origin API setup, local ports and ownership.
 
 ### PostgreSQL
 
