@@ -1,0 +1,66 @@
+name: foodstock-local-aws
+
+services:
+  localstack:
+    image: ${FOODSTOCK_LOCALSTACK_IMAGE:?Provide reviewed LocalStack 2026.12.0 image digest}
+    pull_policy: never
+    environment:
+      LOCALSTACK_AUTH_TOKEN: ${LOCALSTACK_AUTH_TOKEN:?An eligible LocalStack token is required}
+      SERVICES: s3,ec2,iam,sts,secretsmanager,cloudwatch,logs
+      PERSISTENCE: "0"
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_DEFAULT_REGION: us-east-1
+      AWS_EC2_METADATA_DISABLED: "true"
+      HTTP_PROXY: ""
+      HTTPS_PROXY: ""
+      ALL_PROXY: ""
+      NO_PROXY: "*"
+    networks: [isolated]
+    dns: [127.0.0.1]
+    tmpfs:
+      - /var/lib/localstack
+    volumes:
+      - ./smoke.sh:/opt/foodstock/smoke.sh:ro
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:4566/_localstack/health"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  terraform:
+    image: ${FOODSTOCK_TERRAFORM_IMAGE:?Provide reviewed Terraform 1.16.2 image digest}
+    pull_policy: never
+    working_dir: /workspace
+    environment:
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_DEFAULT_REGION: us-east-1
+      AWS_REGION: us-east-1
+      AWS_EC2_METADATA_DISABLED: "true"
+      AWS_CONFIG_FILE: /dev/null
+      AWS_SHARED_CREDENTIALS_FILE: /dev/null
+      AWS_ENDPOINT_URL: http://localstack:4566
+      TF_DATA_DIR: /run/foodstock/data
+      TF_CLI_CONFIG_FILE: /workspace/terraform.rc
+      TF_IN_AUTOMATION: "1"
+      CHECKPOINT_DISABLE: "1"
+      HTTP_PROXY: ""
+      HTTPS_PROXY: ""
+      ALL_PROXY: ""
+      NO_PROXY: "*"
+    networks: [isolated]
+    dns: [127.0.0.1]
+    volumes:
+      - ../terraform/local:/workspace:ro
+      - ../terraform/.tooling/provider-mirror:/provider-mirror:ro
+      - state:/run/foodstock
+
+networks:
+  isolated:
+    internal: true
+    enable_ipv6: false
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
+
+volumes:
+  state:
