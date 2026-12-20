@@ -59,6 +59,23 @@ application_default_credentials.json
 *.sql.tar
 *.sql.tar.*
 
+# Terraform working data, plans, credentials and local artifacts
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.plan
+*.plan.json
+crash.log
+crash.*.log
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+!*.tfvars.json.example
+*.backend.hcl
+backend.hcl
+/infrastructure/terraform/.tooling/
+
 # Local agent audit and execution logs
 /.codex/logs/
 /docs/agents/audit.local/

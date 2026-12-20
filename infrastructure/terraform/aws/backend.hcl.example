@@ -1,0 +1,7 @@
+# Bootstrap and approve the real state store separately.
+bucket       = "REPLACE-WITH-APPROVED-STATE-BUCKET"
+key          = "foodstock/REPLACE-WITH-ENVIRONMENT/terraform.tfstate"
+region       = "REPLACE-WITH-APPROVED-REGION"
+encrypt      = true
+use_lockfile = true
+allowed_account_ids = ["REPLACE-WITH-APPROVED-STATE-ACCOUNT"]
