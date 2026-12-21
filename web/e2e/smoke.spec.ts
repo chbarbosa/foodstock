@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { readFile, readdir } from 'node:fs/promises';
+import { createServer as createHttpServer } from 'node:http';
 import type { Server } from 'node:http';
 import path from 'node:path';
 import { createServer, preview } from 'vite';
@@ -152,12 +153,72 @@ test('F47-11: browser uses same-origin API, rejects redirects and stores no toke
     session: Object.keys(sessionStorage),
     databases: await indexedDB.databases(),
     workers: await navigator.serviceWorker.getRegistrations(),
+    cacheNames: await caches.keys(),
     cookies: document.cookie,
   });
-  const emptyStorage = { local: [], session: [], databases: [], workers: [], cookies: '' };
+  const emptyStorage = { local: [], session: [], databases: [], workers: [], cacheNames: [], cookies: '' };
   expect(await page.evaluate(inspectStorage)).toEqual(emptyStorage);
   expect(await context.cookies()).toEqual([]);
   await page.reload();
   expect(await page.evaluate(inspectStorage)).toEqual(emptyStorage);
   expect(await context.cookies()).toEqual([]);
+});
+
+
+test('P10/P11: cross-origin base and redirect cannot leak the bearer', async ({ page }) => {
+  const leaks: string[] = [];
+  const target = createHttpServer((req, res) => { leaks.push(req.headers.authorization ?? 'request'); res.end(); });
+  await new Promise<void>((resolve, reject) => { target.once('error', reject); target.listen(32148, '127.0.0.1', resolve); });
+  try {
+    const source = await readFile('src/shared/api/client.ts', 'utf8');
+    const { outputText } = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } });
+    const moduleUrl = 'data:text/javascript;base64,' + Buffer.from(outputText).toString('base64');
+    await page.goto('/');
+    const start = observed.length;
+    const result = await page.evaluate(async ({ moduleUrl, token }) => {
+      const base = document.createElement('base'); base.href = 'http://127.0.0.1:32148/'; document.head.append(base);
+      const { requestJson }: typeof import('../src/shared/api/client') = await import(moduleUrl);
+      const guard = (v: unknown): v is { status: string } => typeof v === 'object' && v !== null && 'status' in v;
+      const results: string[] = [];
+      for (const route of ['/health', '/health?cross-redirect=1', '/health']) {
+        try { await requestJson(route, { token }, guard); results.push('ok'); } catch { results.push('failed'); }
+      }
+      return results;
+    }, { moduleUrl, token: tokenSentinel });
+    expect(result).toEqual(['ok', 'failed', 'ok']);
+    expect(observed.slice(start).map((r) => r.path)).toEqual(['/health', '/health?cross-redirect=1', '/health']);
+    expect(leaks).toEqual([]);
+  } finally { await new Promise<void>((resolve, reject) => target.close((error) => error ? reject(error) : resolve())); }
+});
+
+
+test('P09: built app signs in, discovers, signs out and loses session on reload', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('Email').fill('browser@example.invalid');
+  await page.getByLabel('Password').fill('synthetic');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByText('browser-restaurant')).toBeVisible();
+  const storage = await page.evaluate(async () => ({ local: Object.keys(localStorage), session: Object.keys(sessionStorage), databases: await indexedDB.databases(), caches: await caches.keys(), cookies: document.cookie }));
+  expect(storage).toEqual({ local: [], session: [], databases: [], caches: [], cookies: '' });
+  await page.reload();
+  const storageAfterReload = await page.evaluate(async () => ({ local: Object.keys(localStorage), session: Object.keys(sessionStorage), databases: await indexedDB.databases(), caches: await caches.keys(), cookies: document.cookie }));
+  expect(storageAfterReload).toEqual({ local: [], session: [], databases: [], caches: [], cookies: '' });
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await page.getByLabel('Email').fill('browser@example.invalid');
+  await page.getByLabel('Password').fill('synthetic');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByText('browser-restaurant')).toBeVisible();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await expect(page.getByText('browser-restaurant')).toHaveCount(0);
+});
+
+test('P09: built app retries failed membership discovery', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('Email').fill('retry@example.invalid');
+  await page.getByLabel('Password').fill('synthetic');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByText('Could not load your restaurants.')).toBeVisible();
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(page.getByText('You have no accessible restaurants.')).toBeVisible();
 });
