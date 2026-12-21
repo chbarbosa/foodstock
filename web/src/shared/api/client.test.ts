@@ -20,7 +20,7 @@ describe('same-origin API boundary', () => {
     }, isHealth)).resolves.toEqual({ status: 'ok' });
     expect(fetch).toHaveBeenCalledTimes(1);
     const [actualPath, init] = fetch.mock.calls[0];
-    expect(actualPath).toBe(path);
+    expect(actualPath).toBe(new URL(path, window.location.origin).href);
     expect(init).toMatchObject({
       method: 'POST', body: '{"quantity":"1.250"}',
       cache: 'no-store', credentials: 'omit', redirect: 'error',

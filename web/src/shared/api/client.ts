@@ -25,6 +25,7 @@ interface RequestOptions {
   token?: string;
   idempotencyKey?: string;
   signal?: AbortSignal;
+  expectedStatus?: number;
 }
 
 function validatePath(path: string): void {
@@ -77,7 +78,7 @@ export async function requestJson<T>(
 
   let response: Response;
   try {
-    response = await fetch(path, {
+    response = await fetch(new URL(path, window.location.origin).href, {
       method: options.method ?? 'GET',
       body,
       headers,
@@ -99,6 +100,7 @@ export async function requestJson<T>(
   }
 
   if (!response.ok) throw new ApiError('http', response.status, safeErrorCode(value));
+  if (options.expectedStatus !== undefined && response.status !== options.expectedStatus) throw new ApiError('protocol', response.status);
   if (!isResult(value)) throw new ApiError('protocol', response.status);
   return value;
 }

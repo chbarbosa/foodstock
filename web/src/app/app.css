@@ -1,30 +1,7 @@
-:root {
-  font-family: system-ui, sans-serif;
-  color: #192b23;
-  background: #f4f7f2;
-  font-synthesis: none;
-}
-
-body {
-  margin: 0;
-}
-
-.app {
-  max-width: 44rem;
-  margin: 0 auto;
-  padding: clamp(2rem, 8vw, 5rem) 1.5rem;
-}
-
-h1 {
-  font-size: clamp(2.5rem, 8vw, 4rem);
-  margin: 0 0 .5rem;
-  letter-spacing: -0.04em;
-}
-
-p {
-  line-height: 1.6;
-}
-
-.status {
-  color: #435d4e;
-}
+:root { font-family: system-ui, sans-serif; color: #192b23; background: #f4f7f2; }
+body { margin: 0; }
+.app { max-width: 30rem; margin: 0 auto; padding: 2rem 1.5rem; }
+h1 { margin-bottom: 2rem; }
+label { display: block; margin: 1rem 0; }
+input { display: block; box-sizing: border-box; width: 100%; padding: .7rem; font: inherit; }
+button { padding: .7rem 1rem; margin: .5rem .5rem .5rem 0; font: inherit; cursor: pointer; }

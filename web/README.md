@@ -45,3 +45,21 @@ The shared API boundary lives in `src/shared/api/client.ts`. It accepts root-rel
 - `e2e/` contains the browser smoke and loopback API routing tests.
 
 Add feature directories as workflows are implemented. The repository's existing mandatory quality gates continue to apply. Issue #49 coordinates their migration after approved React parity.
+
+## Authentication migration
+
+The React client implements sign-in and membership discovery using the existing same-origin API. Sessions and bearer tokens are held only in memory; a reload or sign-out returns to sign-in. The server remains responsible for authorization on every protected request. Run the documented web checks alongside the retained Flutter checks during the migration.
+
+Flutter retirement requires verified behavioral and security parity, a successful built-app integration against isolated NestJS and real PostgreSQL with synthetic users, the approved CI transition in #49, and separate human authorization. Browser tests using the synthetic loopback fixture do not replace that real-backend check or deployed routing/cache validation.
+
+## Flutter parity test mapping
+
+| Flutter evidence | React equivalent |
+| --- | --- |
+| `test/identity_api_test.dart`: JSON credentials, bearer discovery, both 400 codes, 401 and 503 | `src/app/session.test.ts` identity request, contract, and lifecycle cases; `src/shared/api/client.test.ts` HTTP failures and protocol cases; `integration/real-backend.spec.ts` for actual backend wire behavior. |
+| `test/widget_test.dart`: loading, list, sign-out, invalid credentials, 401, expiry, retry and empty results | `src/app/App.test.tsx` sign-in and discovery cases, `src/app/session.test.ts` expiry cases, `e2e/smoke.spec.ts` built-app flow, and `integration/real-backend.spec.ts` backend 401 and empty results. |
+| `test/session_controller_test.dart`: session A/B stale success/401/503 after sign-out or expiry with B loading/loaded, repeated bearer, old timers and retries | `src/app/session.test.ts` session isolation, stale discovery matrix, expiry ordering, late errors and retry cases; `src/app/App.test.tsx` session switches and old Retry. |
+| `test/session_controller_test.dart`: unmount during each phase and both outcomes, rebuild, form validation and duplicate submission | `src/app/App.test.tsx` component lifecycle cases and StrictMode case. |
+| `integration_test/app_test.dart`: sign-in page launch | `e2e/smoke.spec.ts` production shell and built-app authentication workflow. |
+
+The React suite also covers the cross-origin document base and redirect target, persistent browser storage including CacheStorage, timeouts, malformed responses and the real-backend P12 checks. The standalone P12 Playwright configuration targets a separately prepared disposable database container and starts the built NestJS application in a test-only harness. The harness checks its injected database client and counts requests in the serving process. It requires `FOODSTOCK_P12_CONTAINER_ID` to match the exact disposable container before changing synthetic memberships; it does not provision that environment. Never point it at a shared or production database. Independent validation of security test changes remains required before integration.
