@@ -1,0 +1,43 @@
+name: React Integration CI
+
+on:
+  pull_request:
+    branches: [main]
+  merge_group:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  react-integration:
+    name: React integration gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24.24.0
+      - name: Install and build real applications
+        run: |
+          test "$(node --version)" = "v24.24.0"
+          test "$(npm --version)" = "11.21.3"
+          (cd backend && npm ci && npx --no-install prisma generate --config prisma.config.ts && npm run build)
+          (cd web && npm ci && FOODSTOCK_BUILD_SECRET=foodstock-build-secret-canary npm run build && npx --no-install playwright install --with-deps chromium)
+          git diff --exit-code -- backend/package-lock.json web/package-lock.json
+      - name: Run P12 on disposable PostgreSQL
+        run: bash web/ci/p12-ci.sh
+      - name: Clean up owned P12 container
+        if: always()
+        run: |
+          owner_file="$RUNNER_TEMP/foodstock-p12-owner"
+          if [[ -f "$owner_file" ]]; then
+            mapfile -t owner < "$owner_file"
+            test "${#owner[@]}" -eq 2
+            FOODSTOCK_P12_CONTAINER_ID="${owner[0]}" FOODSTOCK_P12_NONCE="${owner[1]}" node web/ci/p12-guard.mjs cleanup
+            rm -f -- "$owner_file"
+          fi
