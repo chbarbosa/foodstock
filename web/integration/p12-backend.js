@@ -24,6 +24,10 @@ async function main() {
       current_setting('foodstock_p12.marker', true) AS marker,
       NOT r.rolsuper AND NOT r.rolbypassrls AND NOT r.rolcreaterole AND NOT r.rolcreatedb
         AND NOT pg_has_role(r.oid, (SELECT relowner FROM pg_class WHERE oid='public.memberships'::regclass), 'MEMBER')
+        AND NOT pg_has_role(r.oid, 'foodstock_admin', 'MEMBER')
+        AND NOT pg_has_role(r.oid, 'foodstock_migration', 'MEMBER')
+        AND NOT pg_has_role(r.oid, 'foodstock_dispatcher', 'MEMBER')
+        AND NOT pg_has_role(r.oid, 'foodstock_auth_owner', 'MEMBER')
         AND row_security_active('public.memberships'::regclass) AS restricted
     FROM pg_roles r WHERE r.rolname=current_user
   `);
