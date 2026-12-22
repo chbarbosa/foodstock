@@ -1,6 +1,5 @@
 // Only the CI-created container and its marked database may receive test mutations.
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import process from 'node:process';
 import console from 'node:console';
@@ -12,6 +11,7 @@ const marker = process.env.FOODSTOCK_P12_MARKER;
 const password = process.env.FOODSTOCK_P12_ADMIN_PASSWORD;
 const image = 'postgres@sha256:c971265bf9c7e0a53d124a8d1d08ec8ced4d51476eba8ae119301a925f8b83f5';
 const docker = (args, options = {}) => execFileSync('docker', args, { encoding: 'utf8', ...options });
+let stage = 'identity';
 function inspect(allowStopped = false) {
   if (!/^[a-f0-9]{64}$/.test(id || '') || !/^[a-f0-9]{32}$/.test(nonce || '') ||
       (!allowStopped && (!/^[a-f0-9]{32}$/.test(marker || '') || !/^[a-f0-9]{48}$/.test(password || '')))) throw Error('Missing P12 identity');
@@ -47,9 +47,14 @@ async function main() {
       break;
     case 'verify': await verify(); break;
     case 'sql': {
-      const input = readFileSync(0, 'utf8');
+      stage = 'read input';
+      let input = '';
+      process.stdin.setEncoding('utf8');
+      for await (const chunk of process.stdin) input += chunk;
+      stage = 'verify identity';
       await verify();
       // Assert the marker in the same session that executes the privileged SQL.
+      stage = 'execute SQL';
       sql(`DO $$ BEGIN IF current_database() <> 'foodstock' OR current_setting('foodstock_p12.marker', true) IS DISTINCT FROM '${marker}' THEN RAISE EXCEPTION 'P12 database identity mismatch'; END IF; END $$;\n${input}`);
       break;
     }
@@ -61,4 +66,4 @@ async function main() {
     default: throw Error('Expected bootstrap, verify, sql or cleanup');
   }
 }
-main().catch(() => { console.error('P12 identity guard failed'); process.exitCode = 1; });
+main().catch(() => { console.error(`P12 identity guard failed (${stage})`); process.exitCode = 1; });
