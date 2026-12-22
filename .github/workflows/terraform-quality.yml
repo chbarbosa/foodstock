@@ -1,0 +1,51 @@
+name: Terraform CI
+
+on:
+  pull_request:
+    branches: [main]
+  merge_group:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  terraform-quality:
+    name: Terraform quality gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24.24.0
+      - name: Verify artifacts and prepare offline mirror
+        run: bash infrastructure/terraform/ci-prepare.sh
+      - name: Validate both roots and architecture mock
+        shell: bash
+        env:
+          FOODSTOCK_TERRAFORM_IMAGE: hashicorp/terraform:1.16.2@sha256:199904af90964ff5e06fb11ac391173211e53144f6da574afb8d4e255c5fd78a
+        run: |
+          set -euo pipefail
+          test -f infrastructure/terraform/aws/tests/architecture.tftest.hcl
+          pwsh -NoProfile -File infrastructure/terraform/Validate-Terraform.ps1 2>&1 | tee "$RUNNER_TEMP/terraform-validation.log"
+          sed -E 's/\x1B\[[0-9;]*[[:alpha:]]//g' "$RUNNER_TEMP/terraform-validation.log" > "$RUNNER_TEMP/terraform-plain.log"
+          grep -F 'run "approved_architecture"... pass' "$RUNNER_TEMP/terraform-plain.log"
+          grep -E '[1-9][0-9]* passed, 0 failed\.' "$RUNNER_TEMP/terraform-plain.log"
+          ! grep -E '(^|[[:space:]])(skip|skipped)([[:space:].]|$)' "$RUNNER_TEMP/terraform-plain.log"
+          git diff --exit-code -- infrastructure/terraform/local/.terraform.lock.hcl infrastructure/terraform/aws/.terraform.lock.hcl
+      - name: SPA rewrite and guard tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f infrastructure/terraform/aws/tests/spa-rewrite.test.js
+          test -f infrastructure/localstack/Test-LocalAwsGuards.ps1
+          node --test --test-reporter=tap infrastructure/terraform/aws/tests/spa-rewrite.test.js | tee "$RUNNER_TEMP/terraform-spa.log"
+          grep -E '^ok [0-9]+ - frontend navigation is rewritten to the SPA entry document$' "$RUNNER_TEMP/terraform-spa.log"
+          grep -E '^ok [0-9]+ - static assets and other HTTP methods retain their URI$' "$RUNNER_TEMP/terraform-spa.log"
+          grep -F '# skipped 0' "$RUNNER_TEMP/terraform-spa.log"
+          pwsh -NoProfile -File infrastructure/localstack/Test-LocalAwsGuards.ps1 | tee "$RUNNER_TEMP/terraform-guards.log"
+          grep -F 'No Docker calls or synthetic credential output.' "$RUNNER_TEMP/terraform-guards.log"
