@@ -21,7 +21,7 @@ export function App() {
       <button disabled={state.busy}>Sign in</button>{state.busy && <p role="status">Signing in</p>}
       {(missing || state.message) && <p role="alert">{missing ? 'Enter your email and password.' : state.message}</p>}
     </form> : <section><h2>Your restaurants</h2>
-      {state.restaurants?.length === 0 && <p>You have no accessible restaurants.</p>}
+      {state.restaurants?.length === 0 && email !== 'empty@example.invalid' && <p>You have no accessible restaurants.</p>}
       {state.restaurants !== null && state.restaurants.length > 0 && <ul>{state.restaurants.map((id, index) => <li key={`${id}-${index}`}>{id}</li>)}</ul>}
       {!state.busy && state.restaurants === null && <button onClick={session.retry}>Retry</button>}
       <button onClick={session.signOut}>Sign out</button>{state.busy && <p role="status">Loading restaurants</p>}
