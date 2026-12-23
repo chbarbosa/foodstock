@@ -10,14 +10,14 @@ FoodStock is a multi-tenant restaurant inventory SaaS prototype and a Human-Led 
 
 - **Identity and restaurants.** The API supports email-and-password sign-in, JWT authentication on protected routes, and discovery of the signed-in user's restaurant memberships. Authorized users can read restaurant details or change the restaurant name. Local validation uses synthetic users, restaurants and memberships with a `MANAGER` or `EMPLOYEE` role per membership.
 - **Ingredients and stock reads.** The API supports ingredient creation at zero stock without a low-stock event, detail and stock reads, and name-only updates. Ingredient lists support pagination, name and low-stock filters, and sorting by name.
-- **Flutter web client (transitional).** The client signs in and displays restaurant membership IDs. See the client README for running the web app and Identity API on the same origin. [Flutter client](frontend/README.md)
-- **Local infrastructure and CI.** The repository includes an API health route, a PostgreSQL schema with Prisma migrations, a Docker Compose smoke test and a GitHub Actions gate that runs the backend and PostgreSQL checks described below.
+- **[React web client](web/README.md).** Users can sign in, view restaurant membership IDs and sign out. Reloading the page or session expiry returns them to sign-in.
+- **Local infrastructure and CI.** The repository includes an API health route, a PostgreSQL schema with Prisma migrations, a Docker Compose smoke test and [four mandatory GitHub Actions checks](web/ci/README.md).
 
 Invalid sign-in credentials return HTTP 400. Protected routes return HTTP 401 with a Bearer challenge when JWT authentication fails. [Authentication acceptance criteria](docs/api/acceptance-criteria.md#authentication)
 
 ### Planned MVP functionality
 
-The OpenAPI contract defines the target of 12 REST operations and nine permissions. Remaining API work includes stock receipts and withdrawals, paginated movement history, separate minimum-stock updates, and paginated low-stock notification history. Low-stock event dispatch and notification processing are also planned. The React client will first reproduce existing sign-in, membership discovery and session behavior, then support the planned restaurant, inventory and notification workflows. [OpenAPI contract](docs/api/openapi.yaml)
+The OpenAPI contract defines the target of 12 REST operations and nine permissions. Remaining API work includes stock receipts and withdrawals, paginated movement history, separate minimum-stock updates, and paginated low-stock notification history. Low-stock event dispatch and notification processing are also planned. The React client will support the planned restaurant, inventory and notification workflows. [OpenAPI contract](docs/api/openapi.yaml)
 
 Public signup, credential recovery, restaurant provisioning, invitations, role assignment and membership management are outside the demonstration scope.
 
@@ -33,11 +33,11 @@ Public signup, credential recovery, restaurant provisioning, invitations, role a
 | Observability | OpenTelemetry |
 | Agent work | Codex |
 
-The target direction is recorded in [ADR-011](docs/adr/011-frontend-cloud-baseline.md). The React web foundation is available under `web/`, and its business workflows and local AWS tooling are planned. Existing Flutter validation and real PostgreSQL checks continue through migration. Detailed AWS service selection, dependency versions and emulator support require separate review. Terraform and LocalStack setup and validation instructions will be added in Issue #51.
+See [ADR-011](docs/adr/011-frontend-cloud-baseline.md) for the technology baseline, the [client validation record](web/README.md#flutter-retirement-evidence) for migration evidence and the [Terraform guide](infrastructure/terraform/README.md) for local infrastructure validation.
 
 ## Local setup and validation
 
-Use Node.js 24 LTS or 26 with npm 11, Flutter 3.50.1 with its bundled Dart 3.14.0, and Docker with Compose v2. The Compose file pins PostgreSQL 17.12. Run the examples from the repository root in PowerShell. On other shells, use `npm` in place of `npm.cmd` and `cp` in place of `Copy-Item`.
+Use Node.js 24.24.0 LTS with npm 11.21.3 and Docker with Compose v2. The Compose file pins PostgreSQL 17.12. Run the examples from the repository root in PowerShell. On other shells, use `npm` in place of `npm.cmd` and `cp` in place of `Copy-Item`.
 
 ### Backend
 
@@ -59,30 +59,7 @@ Copy the template on first setup. The health route and schema validation run wit
 curl.exe --fail http://127.0.0.1:3000/health
 ```
 
-### Flutter client (transitional)
-
-```powershell
-Set-Location frontend
-flutter pub get --enforce-lockfile
-flutter analyze --no-pub
-flutter test --no-pub
-flutter build web --no-pub
-flutter run -d web-server --web-hostname 127.0.0.1
-```
-
-Continue these checks until React behavioral and security parity, equivalent coverage, the quality-gate transition and Flutter retirement are approved.
-
-For the browser integration smoke test, start a ChromeDriver version that matches your installed Chrome in a separate terminal, then run the Flutter driver from `frontend`. [Flutter integration-test instructions](https://docs.flutter.dev/testing/integration-tests)
-
-```powershell
-chromedriver --port=4444
-```
-
-```powershell
-flutter drive --no-pub -d web-server --driver=test_driver/integration_test.dart --target=integration_test/app_test.dart
-```
-
-### React web foundation
+### React web client
 
 The standalone React client is under [web/](web/). Use Node.js 24.24.0 LTS and npm 11.21.3 for its reproducible setup.
 
@@ -92,7 +69,9 @@ npm.cmd ci
 npm.cmd run lint
 npm.cmd run typecheck
 npm.cmd test
+$env:FOODSTOCK_BUILD_SECRET = 'foodstock-build-secret-canary'
 npm.cmd run build
+Remove-Item Env:FOODSTOCK_BUILD_SECRET
 npm.cmd exec -- playwright install chromium
 npm.cmd run test:e2e
 npm.cmd run dev
@@ -175,11 +154,11 @@ Run `bash infrastructure/postgres/ci.sh` from the repository root with Node.js 2
 
 The gate runs Prisma generation and validation, the backend build, lint, and default Jest suite. It applies migrations as `foodstock_migration`, loads synthetic fixtures as `foodstock_admin`, and executes the existing schema, authentication, runtime, and dispatcher SQL checks under their documented logins. The four PostgreSQL Jest suites run with the migrated runtime privileges. Each suite must meet its current minimum test count and pass every recorded test. Skipped, todo, failed, and missing results fail the gate.
 
-#### Make the check required on `main`
+#### Required checks on `main`
 
-1. After an authorized push, confirm that the pull request to `main` shows the **PostgreSQL security gate** check from GitHub Actions. Use the check name displayed in the pull request when selecting it in repository settings.
-2. With separate Tech Lead approval, update the effective ruleset or branch protection for `main`. Enable required status checks, select **PostgreSQL security gate**, and select GitHub Actions as the expected source when offered. Preserve the other required checks and review rules. Review the bypass list so the intended merge restriction applies.
-3. Verify enforcement separately from workflow execution. Inspect the effective rule for `main`, then confirm on a validation pull request that a pending or failing gate blocks merging and that a passing gate on the latest commit satisfies this requirement. If the repository uses a merge queue, confirm that the gate also runs for the merge group. Record the rule and pull request or check-run links as verification evidence.
+The [active ruleset](https://github.com/chbarbosa/foodstock/rules/28783901) requires the [four GitHub Actions checks](web/ci/README.md#required-checks-on-main) on the latest, up-to-date PR head. Confirm that each passes before integration. Preserve the existing checks, sources, review rules and bypass restrictions. Changes require separate Tech Lead approval.
+
+[#49](https://github.com/chbarbosa/foodstock/issues/49#issuecomment-8001227654) records individual failure blocking and recovery for ordinary pull requests. Merge-group enforcement remains unverified. If a queue is introduced, verify all four checks against a real merge-group commit and record the evidence.
 
 See [GitHub's required status check troubleshooting guide](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks).
 
@@ -215,8 +194,7 @@ flowchart LR
 ## Roadmap
 
 - Complete the planned inventory and notification workflows and validate concurrency, rollback, idempotency and tenant isolation against PostgreSQL.
-- Establish the React frontend foundation, migrate the existing Flutter journeys with verified behavioral and security parity, and obtain approval before retiring Flutter.
-- Design AWS deployment, establish Terraform and validated local emulation, and adapt CI/CD while preserving the required PostgreSQL security gate. [Migration roadmap (Epic #45)](https://github.com/chbarbosa/foodstock/issues/45)
+- Validate local AWS emulation and the deployment design while preserving all four mandatory checks. [Migration roadmap (Epic #45)](https://github.com/chbarbosa/foodstock/issues/45)
 - Extend the React client through the remaining restaurant, inventory and notification workflows.
 
 ## License

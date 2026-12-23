@@ -16,9 +16,13 @@ the report cannot prove assertion semantics. Any removal or weakening of an
 approved scenario requires the applicable human approval. Security-test
 changes also require independent validation.
 
-This check does not change required contexts: #49 owns R08 after separate
-ruleset approval. The PostgreSQL security gate remains independently required;
-#21's boundary lint continues within it. Existing Flutter validation remains
-unchanged. #20 remains open with its final disposition and browser
-sign-in/discovery criterion pending. Terraform and LocalStack runtime are #62
-and #56 respectively.
+## Required checks on main
+
+[Protect main](https://github.com/chbarbosa/foodstock/rules/28783901) requires four independent GitHub Actions checks on up-to-date branches.
+
+- `PostgreSQL security gate` includes backend boundary lint and real database checks.
+- `React quality gate` covers lint, types, unit and component tests, the build and browser tests.
+- `React integration gate` runs P12 with NestJS and disposable PostgreSQL.
+- `Terraform quality gate` covers offline validation, mocks, SPA rewrites and guards. LocalStack runtime remains with #56.
+
+[#49 enforcement evidence](https://github.com/chbarbosa/foodstock/issues/49#issuecomment-8001227654) covers ordinary pull requests. Merge-group execution remains unverified. Preserve the [historical baseline and parity mapping](../README.md#flutter-retirement-evidence).

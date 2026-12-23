@@ -194,5 +194,5 @@ Use AWS pricing for the selected region, measured sizing and 730-hour monthly ba
 
 - ADR-011 (#46) establishes the AWS/React/Terraform baseline and explicit supersession of historical Cloud Run references. ADR-012 provides the AWS-specific deployment design. Integrate ADR-011 before or with ADR-012 through the respective focused reviews; preserve historical ADRs and their business/security guarantees.
 - Issue #2 is a deployment prerequisite and #24 must pass before external exposure. #12 covers detailed outbox scheduling, #27 application observability, and #49 delivery quality gates.
-- After the ADRs and applicable test scenarios receive human approval, #51 may implement Terraform and local emulation. #49 coordinates CI/CD after its baseline/frontend/infrastructure dependencies. Preserve PostgreSQL security gates and Flutter-to-React parity requirements.
+- #51 established static Terraform validation. LocalStack runtime validation remains with #56. Preserve all four [required checks](../../web/ci/README.md) and the [client parity coverage](../../web/README.md#flutter-parity-test-mapping).
 - This decision does not authorize unapproved dependencies, Terraform implementation, real provisioning, paid services, CI security-policy changes, commit, push, merge or deployment. Review and authorize those activities at their respective gates.

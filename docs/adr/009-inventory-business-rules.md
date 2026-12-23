@@ -15,9 +15,9 @@ Client technology follows [ADR-011](011-frontend-cloud-baseline.md).
 ## Units and precision
 
 - Support `UNIT`, `KG`, `G`, `L` and `ML`. Automatic unit conversion and additional business rules require approval.
-- Store inventory quantities and thresholds in PostgreSQL as `NUMERIC(15,3)`. Use Decimal.js or a compatible exact decimal representation in TypeScript across backend and React client. Require exact decimal arithmetic in the transitional Dart client.
+- Store inventory quantities and thresholds in PostgreSQL as `NUMERIC(15,3)`. Use Decimal.js or a compatible exact decimal representation in TypeScript across backend and React client.
 - Represent quantities and thresholds as decimal strings in JSON and API contracts. Reject invalid and non-finite values, negative values where prohibited, and inputs with more than three decimal places. Never silently round inputs.
-- Inventory must remain nonnegative and movement quantities must be strictly positive. Never use JavaScript `number` or Dart `double` for inventory arithmetic. See [ADR-004](004-inventory-consistency.md).
+- Inventory must remain nonnegative and movement quantities must be strictly positive. Never use JavaScript `number` or other binary floating-point types for inventory arithmetic. See [ADR-004](004-inventory-consistency.md).
 
 ## Mandatory tests
 
