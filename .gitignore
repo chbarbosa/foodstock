@@ -9,14 +9,7 @@ yarn-error.log*
 pnpm-debug.log*
 /backend/src/generated/prisma/
 
-# Dart and Flutter
-.dart_tool/
-.packages
-.pub-cache/
-.pub/
-.flutter-plugins
-.flutter-plugins-dependencies
-.widget_preview/
+# Build output
 build/
 
 # Local environment files

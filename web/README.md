@@ -1,10 +1,10 @@
-# FoodStock React web foundation
+# FoodStock React web client
 
-Issue #47 establishes the engineering foundation for the React SPA. The delivery owner is @chbarbosa. The existing Flutter client is in [frontend/](../frontend/) and continues through the approved migration. Identity and restaurant membership parity belong to Issue #50.
+The React SPA implements sign-in, session management and restaurant membership discovery.
 
 ## Local setup
 
-Use Node.js 24.24.0 LTS and npm 11.21.3. The package and its lockfile are independent of the backend and Flutter. Commands below use PowerShell. On other shells, use `npm` instead of `npm.cmd`.
+Use Node.js 24.24.0 LTS and npm 11.21.3. The package and its lockfile are independent of the backend. Commands below use PowerShell. On other shells, use `npm` instead of `npm.cmd`.
 
 ```powershell
 node --version
@@ -48,9 +48,25 @@ Add feature directories as workflows are implemented. The repository's existing 
 
 ## Authentication migration
 
-The React client implements sign-in and membership discovery using the existing same-origin API. Sessions and bearer tokens are held only in memory; a reload or sign-out returns to sign-in. The server remains responsible for authorization on every protected request. Run the documented web checks alongside the retained Flutter checks during the migration.
+The React client implements sign-in and membership discovery using the existing same-origin API. Sessions and bearer tokens are held only in memory; a reload or sign-out returns to sign-in. The server remains responsible for authorization on every protected request.
 
-Flutter retirement requires verified behavioral and security parity, a successful built-app integration against isolated NestJS and real PostgreSQL with synthetic users, the approved CI transition in #49, and separate human authorization. Browser tests using the synthetic loopback fixture do not replace that real-backend check or deployed routing/cache validation.
+Run P12 against isolated NestJS and real PostgreSQL as described below. Synthetic browser fixtures do not replace P12 or deployed routing/cache validation.
+
+## Flutter retirement evidence
+
+The [Tech Lead approval for #68](https://github.com/chbarbosa/foodstock/issues/68#issuecomment-8001404357) covers behavioral and security parity, equivalent coverage, the CI transition and retirement. The [legacy tree](https://github.com/chbarbosa/foodstock/tree/4db80109aadde2da8d87ab2bc9fb37918ea62e5f/frontend) preserves the sources, lockfile and tests for [#3](https://github.com/chbarbosa/foodstock/issues/3) and [#18](https://github.com/chbarbosa/foodstock/issues/18). The paths in the first column below are relative to that tree. The React paths are relative to `web/`. See [#50](https://github.com/chbarbosa/foodstock/issues/50) and [PR #58](https://github.com/chbarbosa/foodstock/pull/58).
+
+Final local baseline on 2026-12-23 at `4db80109aadde2da8d87ab2bc9fb37918ea62e5f` on Windows, with Flutter 3.50.1 and Dart 3.14.0. These commands ran in the archived client before removal.
+
+| Historical command | Result |
+| --- | --- |
+| `flutter pub get --offline --enforce-lockfile` | Passed with unchanged lockfile |
+| `flutter analyze --no-pub` | No issues |
+| `flutter test --no-pub --reporter expanded` | 43 tests passed |
+| `flutter build web --no-pub` | Web build passed |
+| `flutter drive --no-pub -d web-server --driver=test_driver/integration_test.dart --target=integration_test/app_test.dart` | Sign-in form launch passed with Chrome 159.0.8154.113 and ChromeDriver 159.0.8154.112 on port 4444 |
+
+The same revision passed 86 Vitest cases, 10 Chromium tests and P12 against disposable PostgreSQL and real NestJS. The React suites cover same-origin sign-in and membership discovery. The legacy browser smoke covered launch only. Flutter never demonstrated a mandatory CI check or merge enforcement. The approved disposition of [#20](https://github.com/chbarbosa/foodstock/issues/20) is closure as superseded only after the retirement PR merges. [#49](https://github.com/chbarbosa/foodstock/issues/49#issuecomment-8001227654) records ordinary PR enforcement and remaining limitations, including unverified merge-group execution.
 
 ## Flutter parity test mapping
 

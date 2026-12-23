@@ -24,7 +24,7 @@ Inventory supports ingredient creation at zero stock without a low-stock event, 
 | Observability | OpenTelemetry |
 | CI/CD and agent tooling | GitHub Actions and Codex |
 
-[ADR-011](adr/011-frontend-cloud-baseline.md) records the technology baseline and transition. The existing Flutter web client and its validation continue until equivalent React behavior, security coverage and quality gates have been verified and retirement approved. The React target is a simple SPA using local React state and shared session management. Preserve same-origin API access and in-memory bearer tokens. Detailed AWS service selection is tracked in [Issue #48](https://github.com/chbarbosa/foodstock/issues/48).
+[ADR-011](adr/011-frontend-cloud-baseline.md) records the technology baseline and transition. The [React client](../web/README.md) is a simple SPA using local React state and shared session management. Preserve same-origin API access and in-memory bearer tokens. See the [migration evidence](../web/README.md#flutter-retirement-evidence) and [AWS design](adr/012-aws-deployment-architecture.md).
 
 ## Modular monolith and ownership
 

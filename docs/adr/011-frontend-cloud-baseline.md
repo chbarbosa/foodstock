@@ -6,7 +6,7 @@ The Tech Lead approved the technology direction in [Epic #45](https://github.com
 
 ## Context
 
-The existing FoodStock prototype uses a Flutter web client for sign-in, restaurant membership discovery and session management. The previous deployment target was Google Cloud Platform (Cloud Run). FoodStock is a long-term Human-Led Agentic Engineering lab. The baseline needs a simple, reproducible web and cloud engineering stack while preserving the approved MVP scope and existing implementation evidence.
+At the time of this decision, the FoodStock prototype used a Flutter web client for sign-in, restaurant membership discovery and session management. The previous deployment target was Google Cloud Platform (Cloud Run). FoodStock is a long-term Human-Led Agentic Engineering lab. The baseline needs a simple, reproducible web and cloud engineering stack while preserving the approved MVP scope and existing implementation evidence.
 
 ## Decision
 
@@ -14,7 +14,7 @@ The existing FoodStock prototype uses a Flutter web client for sign-in, restaura
 - Use Vitest, React Testing Library and Playwright for client unit, component and browser validation. Retain Jest and Supertest for NestJS.
 - Target AWS for the horizontally scalable NestJS modular monolith. Use Terraform for infrastructure as code and Docker Compose for local infrastructure. Evaluate LocalStack for local AWS emulation, subject to approved service coverage, versions and licensing. Detailed AWS service selection and deployment topology belong to [Issue #48](https://github.com/chbarbosa/foodstock/issues/48).
 - Retain GitHub Actions, Codex, NestJS, Prisma, PostgreSQL, OpenAPI and OpenTelemetry. Preserve the existing local PostgreSQL and agentic telemetry validation.
-- Continue running the existing Flutter validation until equivalent React behavior, security and test coverage have been demonstrated, the CI transition has been approved and Flutter retirement has been authorized.
+- Flutter validation was required until parity, equivalent coverage, the CI transition and retirement had human approval. [Issue #68](https://github.com/chbarbosa/foodstock/issues/68#issuecomment-8001404357) records that approval. Preserve the [final baseline and parity mapping](../../web/README.md#flutter-retirement-evidence).
 
 ## Rationale
 
@@ -43,11 +43,13 @@ A shared TypeScript language reduces context switching across the client and bac
 | [ADR-004](004-inventory-consistency.md) | Generalizes Cloud Run instance references to backend instances. |
 | [ADR-007](007-request-idempotency.md) | Generalizes Flutter references to the web client. Retry and persistence requirements continue to apply. |
 | [ADR-008](008-transactional-outbox.md) | Generalizes Cloud Run scheduling to multiple instances and recoverable delivery when backend instances are unavailable or scaled to zero. |
-| [ADR-009](009-inventory-business-rules.md) | Applies exact TypeScript decimal arithmetic to the React client and retains exact Dart arithmetic during transition. |
+| [ADR-009](009-inventory-business-rules.md) | Applies exact TypeScript decimal arithmetic to the React client and required exact Dart arithmetic during the transition. |
 
 ADR-002, ADR-003, ADR-005, ADR-006 and ADR-010 remain accepted in full. The business and security decisions and mandatory tests in the affected ADRs remain in force. The earlier technology baseline and historical evidence remain traceable in Git and the [December 8 engineering audit](../audits/2026-12-08-engineering-audit.md).
 
 ## Migration order and dependencies
+
+The following sequence records the original migration plan. The React client now owns the migrated journeys. [Issue #49](https://github.com/chbarbosa/foodstock/issues/49#issuecomment-8001227654) records ordinary PR enforcement and outstanding limitations.
 
 1. Complete architecture baseline review in [#46](https://github.com/chbarbosa/foodstock/issues/46). AWS design exploration in [#48](https://github.com/chbarbosa/foodstock/issues/48) may proceed independently, with separate Tech Lead approval before infrastructure implementation.
 2. Establish the React foundation in [#47](https://github.com/chbarbosa/foodstock/issues/47) after baseline approval. Migrate existing client behavior and map each approved Flutter test scenario to equivalent coverage in [#50](https://github.com/chbarbosa/foodstock/issues/50) after #46 and #47. Validate the built app against isolated NestJS and real PostgreSQL with synthetic users.
@@ -62,7 +64,7 @@ ADR-002, ADR-003, ADR-005, ADR-006 and ADR-010 remain accepted in full. The busi
 | [#3](https://github.com/chbarbosa/foodstock/issues/3), [#18](https://github.com/chbarbosa/foodstock/issues/18) | Preserve completed Flutter evidence and use it as input to #50. |
 | [#5](https://github.com/chbarbosa/foodstock/issues/5), [#6](https://github.com/chbarbosa/foodstock/issues/6), [#7](https://github.com/chbarbosa/foodstock/issues/7), [#8](https://github.com/chbarbosa/foodstock/issues/8), [#9](https://github.com/chbarbosa/foodstock/issues/9), [#10](https://github.com/chbarbosa/foodstock/issues/10), [#11](https://github.com/chbarbosa/foodstock/issues/11), [#13](https://github.com/chbarbosa/foodstock/issues/13) | Target React for planned web workflows and retain each issue's business acceptance criteria and dependencies. |
 | [#12](https://github.com/chbarbosa/foodstock/issues/12) | Coordinate dispatcher scheduling with #48. Preserve database privileges, atomic processing, retry, concurrency and tenant isolation. |
-| [#20](https://github.com/chbarbosa/foodstock/issues/20) | Reconcile frontend CI coverage and effective merge enforcement through #49. Retain validation and historical coverage during the transition. |
+| [#20](https://github.com/chbarbosa/foodstock/issues/20) | Preserve the historical gaps and replacement coverage. Close as superseded only after the #68 retirement PR merges. |
 | [#40](https://github.com/chbarbosa/foodstock/issues/40) | Reassess the planned Flutter reporting increment for React test reports. Keep the approved Jest-first design and telemetry security. |
 
 Coordinate related audit work on mandatory security scenario identity (#22), authentication abuse (#24), application observability (#27), dependency vulnerability inventory (#32) and agent isolation (#33). The backlog changes above require review and traceable updates to the corresponding issues.
