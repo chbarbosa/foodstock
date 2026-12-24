@@ -48,7 +48,8 @@ check_sql() {
 "${compose[@]}" exec -T postgres sh /opt/foodstock/smoke.sh
 
 {
-  git ls-files -z -- backend
+  git ls-files -z -- backend ':!backend/test/integration/fixture-operator.cjs'
+  printf '%s\0' backend/test/integration/fixture-operator.cjs
   printf '%s\0' infrastructure/postgres/check-jest-results.cjs
 } | tar --null -T - -cf - | "${compose[@]}" exec -T backend tar -xf -
 
@@ -99,11 +100,24 @@ run_postgres_suite() {
   database="$next_database"
   runtime_role="$next_role"
 
-  "${compose[@]}" exec -T -w /work/backend \
+  local cluster=''
+  if [[ "$suite" == integration ]]; then
+    cluster="$("${compose[@]}" exec -T postgres psql -XAt -U foodstock_admin -d "$database" -c 'SELECT system_identifier FROM pg_control_system()')"
+    [[ "$cluster" =~ ^[0-9]+$ ]]
+  fi
+  {
+    if [[ "$suite" == integration ]]; then
+      printf '%s\n' "$POSTGRES_ADMIN_PASSWORD" "$cluster"
+    fi
+  } | "${compose[@]}" exec -T -w /work/backend \
     -e "DATABASE_URL=postgresql://$runtime_role:$POSTGRES_RUNTIME_PASSWORD@127.0.0.1:5432/$database?schema=public" \
     -e "FOODSTOCK_IDENTITY_TEST_PASSWORD=$fixture_password" \
     backend bash -eu -c '
-      node --experimental-vm-modules ./node_modules/jest/bin/jest.js --runInBand \
+      runner=(node)
+      if [[ "$1" == integration ]]; then
+        runner+=(test/integration/fixture-operator.cjs)
+      fi
+      "${runner[@]}" --experimental-vm-modules ./node_modules/jest/bin/jest.js --runInBand \
         --config "test/$1/jest.postgres.config.cjs" --json --outputFile="/work/$1.json"
       node /work/infrastructure/postgres/check-jest-results.cjs "/work/$1.json" "$1" "$2"
     ' bash "$suite" "$minimum_tests"
