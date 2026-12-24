@@ -139,14 +139,9 @@ node --env-file=.env node_modules/jest/bin/jest.js --runInBand
 
 Keep administrator, migration, and dispatcher credentials and Docker access in the operator environment. The integration owner applies migrations and fixtures using the corresponding operator credentials. Keep `.env` contents out of Git, chat, and logs.
 
-For the Day 5 suite, the Database Agent prepares the dedicated database with the existing migrations and synthetic fixtures, then supplies `DATABASE_URL` and `FOODSTOCK_IDENTITY_TEST_PASSWORD` in the private, Git-ignored `backend/.env`. The suite generates its own temporary JWT signing key. Run from `backend/` after generating Prisma Client.
+Run the full Day 5 suite through `bash infrastructure/postgres/ci.sh` from the repository root. Direct Jest execution lacks the disposable fixture channel required by FS04-01 and FS04-02. The runner verifies the PostgreSQL cluster identifier and keeps the operator password in a separate parent process. NestJS connects only as `foodstock_integration_runtime`.
 
-```powershell
-Remove-Item Env:DATABASE_URL,Env:FOODSTOCK_IDENTITY_TEST_PASSWORD -ErrorAction SilentlyContinue
-node --experimental-vm-modules --env-file=.env ./node_modules/jest/bin/jest.js --runInBand --config test/integration/jest.postgres.config.cjs
-```
-
-The suite restores the original synthetic restaurant name and leaves a uniquely named synthetic ingredient in the dedicated database after each successful run.
+Each scenario signs in once, then retries a manager-only restaurant update with the same JWT after a committed downgrade or membership deletion. The tests check the generic denial, unchanged restaurant rows and remaining access, then restore and verify the synthetic fixtures.
 
 ### PostgreSQL security gate
 

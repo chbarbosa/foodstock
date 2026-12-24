@@ -1,3 +1,5 @@
+import { Socket } from 'node:net';
+import { createInterface } from 'node:readline';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
@@ -111,6 +113,76 @@ describe('Day 5 full application against dedicated PostgreSQL', () => {
       await http().get(path).set('Authorization', `Bearer ${token}`)
         .expect('WWW-Authenticate', 'Bearer').expect(401, unauthenticated);
     }
+  });
+
+  describe('Committed permission changes with one valid JWT', () => {
+    type State = {
+      restaurants: { id: string; name: string }[];
+      roles: { user_id: string; restaurant_id: string; role: string }[];
+    };
+    let channel: Socket;
+    let replies: AsyncIterator<string>;
+
+    beforeAll(() => {
+      if (process.env.FOODSTOCK_FIXTURE_CHANNEL !== '3') {
+        throw new Error('Run via infrastructure/postgres/ci.sh with the disposable fixture operator.');
+      }
+      channel = new Socket({ fd: 3, readable: true, writable: true });
+      replies = createInterface({ input: channel })[Symbol.asyncIterator]();
+    });
+
+    afterAll(() => { channel?.end(); });
+
+    async function fixture(command: 'save' | 'snapshot' | 'downgrade' | 'revoke' | 'restore'): Promise<State> {
+      channel.write(command + '\n');
+      const reply = await replies.next();
+      if (reply.done || reply.value === 'null') throw new Error(`Fixture operation failed: ${command}`);
+      return JSON.parse(reply.value);
+    }
+
+    it.each([
+      ['FS04-01', 'downgrade'],
+      ['FS04-02', 'revoke'],
+    ] as const)('%s denies the next PATCH after %s', async (_, change) => {
+      const original = await fixture('save');
+      try {
+        const password = process.env.FOODSTOCK_IDENTITY_TEST_PASSWORD;
+        const { body } = await http().post('/auth/token')
+          .send({ email: 'manager@example.invalid', password }).expect(200);
+        const bearer = `Bearer ${body.accessToken}`;
+        const name = `Allowed ${randomUUID()}`;
+        const patch = (name: string) => http().patch(a).set('Authorization', bearer).send({ name });
+        const get = (path: string) => http().get(path).set('Authorization', bearer);
+        await patch(name).expect(200, { restaurantId: restaurantA, name });
+        const baseline = await fixture('snapshot');
+        expect(baseline).toEqual({
+          ...original,
+          restaurants: [{ ...original.restaurants[0], name }, original.restaurants[1]],
+        });
+
+        const [roleA, roleB] = original.roles;
+        const downgraded = change === 'downgrade';
+        expect(await fixture(change)).toEqual({
+          restaurants: baseline.restaurants,
+          roles: downgraded ? [{ ...roleA, role: 'EMPLOYEE' }, roleB] : [roleB],
+        });
+
+        await patch(`Denied ${randomUUID()}`).expect(404, notFound);
+        expect((await fixture('snapshot')).restaurants).toEqual(baseline.restaurants);
+        if (downgraded) {
+          await get(a).expect(200, { restaurantId: restaurantA, name });
+        } else {
+          await get(a).expect(404, notFound);
+        }
+        await get('/me/restaurant-memberships').expect(200, [
+          ...(downgraded ? [{ restaurantId: restaurantA, permissions: employeePermissions }] : []),
+          { restaurantId: restaurantB, permissions: employeePermissions },
+        ]);
+        await get(b).expect(200, { restaurantId: restaurantB, name: baseline.restaurants[1].name });
+      } finally {
+        expect(await fixture('restore')).toEqual(original);
+      }
+    });
   });
 
   it('discovers the role per tenant and permits employee reads', async () => {
