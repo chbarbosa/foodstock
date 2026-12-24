@@ -172,3 +172,61 @@ describe('late errors after session expiry', () => {
     expect(session.getSnapshot()).toEqual(before); expect(session.getSnapshot().message).toBe('Your session expired. Sign in again.'); stop();
   });
 });
+
+describe('shared restaurant selection', () => {
+  const a = '10000000-0000-0000-0000-000000000001';
+  const b = '10000000-0000-0000-0000-000000000002';
+  const permissions = ['restaurant:read', 'inventory:ingredients:read', 'inventory:movements:create',
+    'inventory:movements:read', 'notifications:read'];
+  const manager = [...permissions, 'restaurant:update', 'inventory:ingredients:create',
+    'inventory:ingredients:update', 'inventory:thresholds:update'];
+
+  it('rejects conflicting memberships and malformed identifiers without issuing requests', async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(token()).mockResolvedValueOnce(response([
+      { restaurantId: a, permissions }, { restaurantId: a, permissions: manager },
+      { restaurantId: 'invalid', permissions: manager },
+    ]));
+    vi.stubGlobal('fetch', fetch);
+    const session = new SessionController();
+    await session.signIn('user@example.invalid', 'synthetic');
+    for (const id of [a, 'invalid']) {
+      session.selectRestaurant(id);
+      expect(session.getSnapshot().selectedRestaurantId).toBeUndefined();
+      expect(session.hasPermission(id, 'restaurant:update')).toBe(false);
+      await expect(session.restaurant(id, new AbortController().signal)).rejects.toThrow();
+    }
+    expect(fetch).toHaveBeenCalledTimes(2);
+    session.signOut();
+  });
+
+  it('publishes selection before details, cancels concurrent calls and clears grants on logout', async () => {
+    const first = deferred<Response>();
+    const second = deferred<Response>();
+    const fetch = vi.fn().mockResolvedValueOnce(token()).mockResolvedValueOnce(response([
+      { restaurantId: a, permissions: manager }, { restaurantId: b, permissions },
+    ])).mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    vi.stubGlobal('fetch', fetch);
+    const session = new SessionController();
+    await session.signIn('user@example.invalid', 'synthetic');
+    session.selectRestaurant(a);
+    expect(session.getSnapshot().selectedRestaurantId).toBe(a);
+    expect(session.hasPermission(a, 'inventory:ingredients:read')).toBe(true);
+    expect(session.hasPermission(a, 'restaurant:update')).toBe(true);
+    const pending = Promise.allSettled([session.restaurant(a, new AbortController().signal),
+      session.restaurant(a, new AbortController().signal)]);
+    session.selectRestaurant(b);
+    expect(session.hasPermission(b, 'inventory:ingredients:read')).toBe(true);
+    await expect(session.restaurant(b, new AbortController().signal, 'Denied')).rejects.toThrow();
+    expect(fetch).toHaveBeenCalledTimes(4);
+    expect(fetch.mock.calls[2][1].signal.aborted).toBe(true);
+    expect(fetch.mock.calls[3][1].signal.aborted).toBe(true);
+    session.selectRestaurant(a);
+    first.resolve(response({}, 401));
+    second.resolve(response({ restaurantId: a, name: 'Stale' }));
+    expect((await pending).map(item => item.status)).toEqual(['rejected', 'rejected']);
+    expect(session.getSnapshot().signedIn).toBe(true);
+    session.signOut();
+    expect(session.getSnapshot().selectedRestaurantId).toBeUndefined();
+    expect(session.hasPermission(a, 'inventory:ingredients:read')).toBe(false);
+  });
+});
