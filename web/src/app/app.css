@@ -5,3 +5,9 @@ h1 { margin-bottom: 2rem; }
 label { display: block; margin: 1rem 0; }
 input { display: block; box-sizing: border-box; width: 100%; padding: .7rem; font: inherit; }
 button { padding: .7rem 1rem; margin: .5rem .5rem .5rem 0; font: inherit; cursor: pointer; }
+.restaurants { list-style: none; padding: 0; overflow-wrap: anywhere; }
+.restaurants button { max-width: 100%; overflow-wrap: anywhere; }
+.restaurants [aria-pressed="true"] { background: #23543e; color: white; }
+.details { padding: 1rem; background: white; border-radius: .5rem; }
+.details h3 { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.details textarea { display: block; box-sizing: border-box; width: 100%; padding: .7rem; font: inherit; }

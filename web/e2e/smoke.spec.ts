@@ -222,3 +222,43 @@ test('P09: built app retries failed membership discovery', async ({ page }) => {
   await page.getByRole('button', { name: 'Retry' }).click();
   await expect(page.getByText('You have no accessible restaurants.')).toBeVisible();
 });
+
+test('FS-05: manager renames and reopens, then employee sees the name read-only', async ({ page }) => {
+  const id = '10000000-0000-0000-0000-000000000001';
+  const read = ['restaurant:read', 'inventory:ingredients:read', 'inventory:movements:create',
+    'inventory:movements:read', 'notifications:read'];
+  const manager = [...read, 'restaurant:update', 'inventory:ingredients:create',
+    'inventory:ingredients:update', 'inventory:thresholds:update'];
+  let name = 'Garden';
+  await page.route('**/auth/token', route => route.fulfill({ json: {
+    accessToken: route.request().postDataJSON().email, tokenType: 'Bearer', expiresIn: 60,
+  } }));
+  await page.route('**/me/restaurant-memberships', route => {
+    const isManager = route.request().headers().authorization === 'Bearer manager@example.invalid';
+    return route.fulfill({ json: [{ restaurantId: id, permissions: isManager ? manager : read }] });
+  });
+  await page.route('**/restaurants/' + id, route => {
+    if (route.request().method() === 'PATCH') name = route.request().postDataJSON().name;
+    return route.fulfill({ json: { restaurantId: id, name } });
+  });
+  async function open(role: string) {
+    await page.getByLabel('Email').fill(role + '@example.invalid');
+    await page.getByLabel('Password').fill('synthetic');
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await page.getByRole('button', { name: id }).click();
+  }
+  await page.goto('/');
+  await open('manager');
+  await page.getByRole('button', { name: 'Edit' }).click();
+  await page.getByLabel('Restaurant name').fill('Market');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('heading', { name: 'Market' })).toBeVisible();
+  const reload = page.waitForResponse(response => response.url().endsWith(id) && response.request().method() === 'GET');
+  await page.getByRole('button', { name: id }).click();
+  await reload;
+  await expect(page.getByRole('heading', { name: 'Market' })).toBeVisible();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await open('employee');
+  await expect(page.getByRole('heading', { name: 'Market' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Edit' })).toHaveCount(0);
+});
