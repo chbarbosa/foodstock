@@ -226,3 +226,102 @@ it('handles a downgrade followed by revocation while discovery and the bearer ar
   click(a);
   await screen.findByText('Edit');
 });
+
+const inventory = (restaurantId: string, name: string) => json({
+  page: 0, size: 20, totalPages: 1, totalElements: 1,
+  content: [{ restaurantId, ingredientId: b, name, quantity: '0.001', minimumStock: '0.001', unit: 'KG' }],
+});
+
+it('loads the selected inventory independently of details through the authenticated session', async () => {
+  await start('GET');
+  let finish!: (response: Response) => void;
+  api.mockReturnValueOnce(new Promise(resolve => { finish = resolve; })).mockResolvedValueOnce(inventory(a, 'Flour'));
+  click(a);
+  expect(api).toHaveBeenCalledTimes(3);
+  click('Ingredients');
+  await screen.findByText('Flour');
+  expect(api).toHaveBeenCalledTimes(4);
+  const [url, options] = api.mock.calls[3];
+  expect(url).toBe(location.origin + '/restaurants/' + a + '/ingredients?page=0&size=20&sort=name&direction=asc');
+  expect(options?.method).toBe('GET');
+  expect(new Headers(options?.headers).get('Authorization')).toBe('Bearer synthetic');
+  await act(async () => finish(result()));
+  expect(screen.getByText('Edit')).toBeVisible();
+  expect(screen.getByText('Flour')).toBeVisible();
+});
+
+it('expires the entire session on a current list 401 and drops both drafts', async () => {
+  await start('PATCH');
+  api.mockResolvedValueOnce(inventory(a, 'Flour')).mockResolvedValueOnce(json({}, 401));
+  click('Ingredients');
+  await screen.findByText('Flour');
+  change('Ingredient name', 'private filter');
+  click('Apply');
+  await screen.findByRole('heading', { name: 'Sign in' });
+  expect(screen.getByRole('alert')).toHaveTextContent('expired');
+  expect(screen.queryByText('Flour')).toBeNull();
+  expect(screen.queryByRole('table')).toBeNull();
+  expect(screen.queryByLabelText('Ingredient name')).toBeNull();
+  expect(screen.queryByLabelText('Restaurant name')).toBeNull();
+  await login(read);
+  expect(screen.queryByText('Ingredients')).toBeNull();
+});
+
+for (const transition of ['switch', 'logout', 'query']) {
+  it.each([200, 401, 503])('isolates late inventory %i after ' + transition, async status => {
+    await start('PATCH');
+    let finish!: (response: Response) => void;
+    api.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    click('Ingredients');
+    const signal = api.mock.calls.at(-1)?.[1]?.signal;
+    change('Ingredient name', 'old filter');
+    if (transition === 'query') {
+      api.mockResolvedValueOnce(inventory(a, 'Current'));
+      click('Clear');
+    } else {
+      if (transition === 'logout') {
+        click('Sign out');
+        await login(read);
+      }
+      const id = transition === 'switch' ? b : a;
+      api.mockResolvedValueOnce(result('Current kitchen', id)).mockResolvedValueOnce(inventory(id, 'Current'));
+      click(id);
+      expect(screen.queryByDisplayValue('old filter')).toBeNull();
+      expect(screen.queryByLabelText('Restaurant name')).toBeNull();
+      click('Ingredients');
+    }
+    await screen.findByText('Current');
+    expect(signal?.aborted).toBe(true);
+    await act(async () => finish(status === 200 ? inventory(a, 'Stale') : json({}, status)));
+    expect(screen.getByText('Current')).toBeVisible();
+    expect(screen.queryByText('Stale')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    if (transition === 'query') expect(screen.getByLabelText('Restaurant name')).toHaveValue('New name');
+    else expect(screen.queryByText('Edit')).toBeNull();
+  });
+}
+
+it('clears protected inventory and aborts a pending filter when the session timer expires', async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal('fetch', api);
+  render(<App />);
+  api.mockResolvedValueOnce(json({ tokenType: 'Bearer', accessToken: 'synthetic', expiresIn: 1 }))
+    .mockResolvedValueOnce(json([{ restaurantId: a, permissions: read }]))
+    .mockResolvedValueOnce(result()).mockResolvedValueOnce(inventory(a, 'Flour'));
+  change('Email', 'user@example.invalid');
+  change('Password', 'synthetic');
+  await act(async () => click('Sign in'));
+  await act(async () => click(a));
+  await act(async () => click('Ingredients'));
+  expect(screen.getByText('Flour')).toBeVisible();
+  change('Ingredient name', 'private filter');
+  api.mockReturnValueOnce(new Promise(() => {}));
+  click('Apply');
+  const signal = api.mock.calls.at(-1)?.[1]?.signal;
+  await act(() => vi.advanceTimersByTimeAsync(1000));
+  expect(signal?.aborted).toBe(true);
+  expect(screen.getByRole('alert')).toHaveTextContent('expired');
+  expect(screen.queryByText(a)).toBeNull();
+  expect(screen.queryByText('Flour')).toBeNull();
+  expect(screen.queryByLabelText('Ingredient name')).toBeNull();
+});

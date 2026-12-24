@@ -154,6 +154,22 @@ describe('Day 5 full application against dedicated PostgreSQL', () => {
         const patch = (name: string) => http().patch(a).set('Authorization', bearer).send({ name });
         const get = (path: string) => http().get(path).set('Authorization', bearer);
         await patch(name).expect(200, { restaurantId: restaurantA, name });
+
+        // FS06-09: establish tenant-scoped rows and counts before changing the grant.
+        const listA = `${a}/ingredients`;
+        const flourPage = {
+          content: [{
+            restaurantId: restaurantA, ingredientId: '20000000-0000-0000-0000-000000000001',
+            name: 'Flour', unit: 'KG', quantity: '1.000', minimumStock: '1.000',
+          }],
+          page: 0, size: 20, totalElements: 1, totalPages: 1,
+        };
+        await get(listA).expect(200, flourPage);
+        const invalidFilter = '?lowStock=invalid';
+        await get(listA + invalidFilter).expect(400, {
+          code: 'VALIDATION_ERROR', message: 'The request is invalid.',
+        });
+
         const baseline = await fixture('snapshot');
         expect(baseline).toEqual({
           ...original,
@@ -171,8 +187,17 @@ describe('Day 5 full application against dedicated PostgreSQL', () => {
         expect((await fixture('snapshot')).restaurants).toEqual(baseline.restaurants);
         if (downgraded) {
           await get(a).expect(200, { restaurantId: restaurantA, name });
+          await get(listA).expect(200, flourPage);
         } else {
           await get(a).expect(404, notFound);
+          // The original bearer also belongs to B. Use the B-only employee as
+          // the unrelated caller for A, and keep the original bearer for revocation.
+          const missingList = `/restaurants/${randomUUID()}/ingredients`;
+          for (const suffix of ['', invalidFilter]) {
+            await get(listA + suffix).expect(404, notFound);
+            await get(missingList + suffix).expect(404, notFound);
+            await http().get(listA + suffix).set('Authorization', employeeBearer).expect(404, notFound);
+          }
         }
         await get('/me/restaurant-memberships').expect(200, [
           ...(downgraded ? [{ restaurantId: restaurantA, permissions: employeePermissions }] : []),
