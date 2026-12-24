@@ -1,3 +1,4 @@
+import { browseIngredients, ingredientFixtures } from '../e2e/ingredients';
 import { test, expect } from '@playwright/test';
 import { execFileSync, fork } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
@@ -31,6 +32,7 @@ test('P12: built React against real NestJS and restricted PostgreSQL', async ({ 
   expect(restricted).toBe('t');
   const reset = "INSERT INTO public.memberships (user_id, restaurant_id, role) VALUES ('00000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000002','EMPLOYEE') ON CONFLICT DO NOTHING;";
   guard('sql', reset);
+  guard('sql', ingredientFixtures);
   backend = fork('integration/p12-backend.js', [], {
     env: { ...process.env, DATABASE_URL: `postgresql://foodstock_runtime:${runtimePassword}@127.0.0.1:55439/foodstock?schema=public`, JWT_SECRET: jwtSecret },
     stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
@@ -51,6 +53,17 @@ test('P12: built React against real NestJS and restricted PostgreSQL', async ({ 
       membershipCalls++; const bearer = request.headers().authorization; if (bearer && bearer !== 'Bearer invalid') bearers.push(bearer);
     }
   });
+  const browserMessages: string[] = [];
+  const inventoryCalls: { method: string; url: string; authorized: boolean }[] = [];
+  page.on('console', message => browserMessages.push(message.text()));
+  page.on('request', request => {
+    if (new URL(request.url()).pathname.endsWith('/ingredients')) {
+      inventoryCalls.push({
+        method: request.method(), url: request.url(),
+        authorized: request.headers().authorization === bearers.at(-1) && !!bearers.at(-1),
+      });
+    }
+  });
   const signIn = async (email: string, password = fixturePassword!) => {
     await page.getByLabel('Email').fill(email); await page.getByLabel('Password').fill(password);
     await page.getByRole('button', { name: 'Sign in' }).click();
@@ -65,11 +78,53 @@ test('P12: built React against real NestJS and restricted PostgreSQL', async ({ 
   await signIn('manager@example.invalid');
   await expect(page.getByText(a)).toBeVisible(); await expect(page.getByText(b)).toBeVisible();
   const manager = bearers.at(-1); expect(manager).toBeTruthy();
+  if (!manager) throw new Error('Missing synthetic manager bearer');
+  await test.step('FS06-06 authorized list boundaries and validation', async () => {
+    const list = (query: string) => request(manager, '/restaurants/' + a + '/ingredients?' + query);
+    for (const size of [1, 50]) {
+      const response = await list('size=' + size);
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({ size, page: 0, totalElements: 43, totalPages: Math.ceil(43 / size) });
+      expect(response.body.content).toHaveLength(Math.min(size, 43));
+    }
+    expect(await list('page=3')).toEqual({
+      status: 200, body: { content: [], page: 3, size: 20, totalElements: 43, totalPages: 3 },
+    });
+    for (const query of ['page=-1', 'size=0', 'size=51', 'lowStock=yes', 'name=%20', 'sort=unit', 'direction=up']) {
+      expect(await list(query)).toEqual({
+        status: 400, body: { code: 'VALIDATION_ERROR', message: 'The request is invalid.' },
+      });
+    }
+  });
+  for (const width of [1280, 360]) {
+    await test.step('FS06-12/13 keyboard browsing at ' + width, async () => {
+      await browseIngredients(page, a, width);
+      await page.getByRole('button', { name: b }).press('Enter');
+      await expect(page.getByRole('table')).toHaveCount(0);
+    });
+  }
   await page.getByRole('button', { name: 'Sign out' }).click();
   await signIn('employee@example.invalid');
   await expect(page.getByText(b)).toBeVisible(); await expect(page.getByText(a)).toHaveCount(0);
   const employee = bearers.at(-1); expect(employee).toBeTruthy();
   if (!manager || !employee) throw new Error('Missing synthetic bearer');
+  await page.getByRole('button', { name: b }).press('Enter');
+  await page.getByRole('button', { name: 'Ingredients' }).press('Enter');
+  await expect(page.getByRole('rowheader', { name: 'Rice' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Test Kitchen B' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Edit' })).toHaveCount(0);
+  await expect(page.getByRole('status')).toHaveText('1 result. Page 1 of 1.');
+  expect(inventoryCalls.length).toBeGreaterThan(0);
+  expect(inventoryCalls.every(call => call.method === 'GET' && call.authorized)).toBe(true);
+  const storageEmpty = await page.evaluate(async () =>
+    !localStorage.length && !sessionStorage.length && !document.cookie &&
+    !(await indexedDB.databases()).length && !(await caches.keys()).length);
+  expect(storageEmpty).toBe(true);
+  for (const bearer of bearers) {
+    const token = bearer.slice('Bearer '.length);
+    expect([...browserMessages, ...inventoryCalls.map(call => call.url), page.url()]
+      .some(value => value.includes(token))).toBe(false);
+  }
   const beforeCrossUsers = await backendCount(`/restaurants/${b}`);
   expect((await request(manager, `/restaurants/${b}`)).status).toBe(200);
   expect((await request(employee, `/restaurants/${b}`)).status).toBe(200);

@@ -1,3 +1,5 @@
+import { identifier, listSuffix, pageGuard, readPermission } from '../features/inventory/ingredients';
+import type { GetIngredients } from '../features/inventory/ingredients';
 import { isValidName } from './restaurantName';
 import { ApiError, requestJson } from '../shared/api/client';
 type Token = { accessToken: string; tokenType: 'Bearer'; expiresIn: number };
@@ -12,7 +14,7 @@ const manager = [
 ] as const;
 export type Permission = typeof manager[number];
 
-function validGrants(value: unknown): value is Permission[] {
+export function validGrants(value: unknown): value is Permission[] {
   return Array.isArray(value) && [employee, manager].some(
     expected => expected.length === value.length && expected.every(code => value.includes(code)),
   );
@@ -100,7 +102,7 @@ export class SessionController {
           continue;
         }
         ids.add(restaurantId);
-        if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(restaurantId) &&
+        if (identifier.test(restaurantId) &&
             validGrants(permissions)) {
           this.grants.set(restaurantId, permissions);
         }
@@ -151,6 +153,15 @@ export class SessionController {
       throw error;
     }
   }
+
+  get sessionKey() { return this.generation; }
+
+  permissionsFor(id: string): readonly Permission[] {
+    return [...(this.grants.get(id) ?? [])];
+  }
+
+  listIngredients: GetIngredients = (id, filters, page, signal) =>
+    this.authenticated(id, readPermission, signal, listSuffix(filters, page), {}, pageGuard(id, page));
 
   restaurant(id: string, signal: AbortSignal, name?: string) {
     return this.authenticated(id, name === undefined ? 'restaurant:read' : 'restaurant:update', signal, '',

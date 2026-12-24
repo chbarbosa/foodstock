@@ -1,0 +1,11 @@
+.ingredients { border-top: 1px solid #bdcbbf; margin-top: 1rem; }
+.ingredients .choices { display: flex; flex-wrap: wrap; gap: 1rem; }
+.ingredients .choices label { flex: 1; margin: 0 0 .5rem; }
+.ingredients select { display: block; width: 100%; padding: .6rem; font: inherit; }
+.ingredients .rows { overflow-x: auto; }
+.ingredients table { width: 100%; border-collapse: collapse; background: white; }
+.ingredients th, .ingredients td { padding: .6rem; text-align: left; border-bottom: 1px solid #d3dfd7; }
+.ingredients thead { background: #e2ece4; }
+.ingredients tbody th { min-width: 6rem; overflow-wrap: anywhere; white-space: pre-wrap; }
+.ingredients td { font-variant-numeric: tabular-nums; }
+.ingredients strong, .ingredients [role="alert"] { color: #933915; }

@@ -1,3 +1,4 @@
+import { IngredientList } from '../features/inventory/IngredientList';
 import { RestaurantList } from './RestaurantList';
 import { useState, useSyncExternalStore } from 'react';
 import type { FormEvent } from 'react';
@@ -24,6 +25,12 @@ export function App() {
     </form> : <section><h2>Your restaurants</h2>
       {state.restaurants?.length === 0 && <p>You have no accessible restaurants.</p>}
       {state.restaurants !== null && state.restaurants.length > 0 && <RestaurantList session={session} ids={state.restaurants} />}
+      {state.selectedRestaurantId && <IngredientList
+        restaurantId={state.selectedRestaurantId}
+        permissions={session.permissionsFor(state.selectedRestaurantId)}
+        sessionKey={session.sessionKey}
+        getIngredients={session.listIngredients}
+      />}
       {!state.busy && state.restaurants === null && <button onClick={session.retry}>Retry</button>}
       <button onClick={session.signOut}>Sign out</button>{state.busy && <p role="status">Loading restaurants</p>}
       {state.message && <p role="alert">{state.message}</p>}
